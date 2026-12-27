@@ -1,23 +1,38 @@
 //! Installing and updating programs with winget.
-use crate::app::App;
+use crate::app::{App, Tick};
 use crate::jobs::{self, Winget};
 use crate::state::*;
 use crate::views::topic;
+use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::winget::Step;
 use std::time::{Duration, Instant};
 
-/// What winget said stays true for a while. It is only asked while somebody looks.
+/// What winget said stays true for a while. It is asked while somebody looks, and now and then for the island.
 const FRESH: Duration = Duration::from_secs(30 * 60);
+/// How often the island asks by itself, and when again after there was no answer, or during a game.
+const WATCH: u64 = 3 * 60 * 60_000;
+const AGAIN: u64 = 20 * 60_000;
 
 impl App {
     pub fn open_programs(&mut self) {
         self.st.drafts.insert(Field::Programs, TextBox::default());
         self.set_field(Some(Field::Programs));
-        if self.st.programs.looked.is_none_or(|t| t.elapsed() > FRESH) {
+        if self.st.programs.trouble || self.st.programs.looked.is_none_or(|t| t.elapsed() > FRESH) {
             self.look_for_programs();
         }
+    }
+    pub fn watch_programs(&mut self) {
+        // Switched on again, the island asks at once.
+        if !self.st.cfg.bar.order.contains(&Island::Programs) {
+            return;
+        }
+        if self.game || self.st.programs.busy() {
+            return self.after(Tick::Programs, AGAIN);
+        }
+        self.look_for_programs();
+        self.after(Tick::Programs, WATCH);
     }
     pub fn look_for_programs(&mut self) {
         let p = &mut self.st.programs;
@@ -60,7 +75,10 @@ impl App {
         self.dirty |= topic::PROGRAMS;
         let p = &mut self.st.programs;
         match m {
-            Winget::Updates(None) => (p.looking, p.trouble) = (false, true),
+            Winget::Updates(None) => {
+                (p.looking, p.trouble) = (false, true);
+                self.later(Tick::Programs, AGAIN);
+            }
             Winget::Updates(Some((updates, installed))) => {
                 (p.looking, p.looked) = (false, Some(Instant::now()));
                 (p.updates, p.installed) = (updates, installed.into_iter().collect());

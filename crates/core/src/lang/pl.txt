@@ -567,4 +567,4 @@ winget does not answer = winget nie odpowiada
 Restart Windows to finish = Uruchom ponownie Windows, aby dokończyć
 {} is ready = {} jest gotowe
 Aurora is always dark = Aurora jest zawsze ciemna
-The list of programs asks winget, and winget its own source, when you open it or search in it. = Lista programów pyta winget, a winget swoje źródło, gdy ją otwierasz lub w niej szukasz.
+The list of programs asks winget, and winget its own source, when you open it or search in it, and every three hours while its island is on the bar. = Lista programów pyta winget, a winget swoje źródło, gdy ją otwierasz lub w niej szukasz, oraz co trzy godziny, dopóki jej wyspa jest na pasku.

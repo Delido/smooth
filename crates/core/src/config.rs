@@ -124,6 +124,8 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    /// Updates for programs.
+    Programs,
 }
 
 impl Island {
@@ -141,6 +143,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Programs,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -205,6 +208,9 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// Whether the island for updates has been put there once. Settings from before it do not say so; after that it is up to the user.
+    #[serde(default)]
+    pub programs: bool,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -361,7 +367,8 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Programs, Ai],
+            programs: true,
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -476,6 +483,10 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        if !std::mem::replace(&mut self.bar.programs, true) && !self.bar.order.contains(&Island::Programs) {
+            let at = self.bar.order.iter().position(|i| *i == Island::Apps).map_or(0, |i| i + 1);
+            self.bar.order.insert(at, Island::Programs);
+        }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -540,6 +551,14 @@ mod tests {
         c.bar.toggle_tray_pin("app:chat:1");
         assert_eq!(c.bar.order.last(), Some(&Island::Tray));
         assert_eq!(c.bar.order.iter().filter(|i| **i == Island::Tray).count(), 1);
+    }
+    #[test]
+    fn the_island_for_updates_comes_once() {
+        let mut c = Config::parse("[bar]\norder = [\"pill\", \"apps\", \"tray\", \"status\"]");
+        assert_eq!(c.bar.order, [Island::Pill, Island::Apps, Island::Programs, Island::Tray, Island::Status]);
+        c.bar.order.retain(|i| *i != Island::Programs);
+        assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.order.contains(&Island::Programs), "taken off by the user");
+        assert!(Config::default().bar.order.contains(&Island::Programs));
     }
     #[test]
     fn languages_round_trip() {

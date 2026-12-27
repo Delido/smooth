@@ -66,6 +66,8 @@ pub enum Tick {
     Files,
     /// Look in winget for what is typed there.
     Winget,
+    /// Are there updates for programs?
+    Programs,
     Towns,
     Rescan,
     Weather,
@@ -356,6 +358,8 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // Signing in is busy enough.
+        a.after(Tick::Programs, 20_000);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -641,6 +645,7 @@ impl App {
                 }
             }
             Tick::Winget => self.search_programs(),
+            Tick::Programs => self.watch_programs(),
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
@@ -1636,6 +1641,7 @@ impl App {
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
+            What::Programs => Island::Programs,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
@@ -2187,6 +2193,10 @@ impl App {
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
+        }
+        let updates = |c: &Config| c.bar.order.contains(&Island::Programs);
+        if updates(&now) && !updates(&was) {
+            self.later(Tick::Programs, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);

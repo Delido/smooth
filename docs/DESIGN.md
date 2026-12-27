@@ -242,7 +242,8 @@ process means nothing. An app counts as gone when its entry is, and only then do
 ## Programs from winget
 
 winget prints tables for people, in the language of Windows, and has no other output for `upgrade`, `search` and `list`. `core/winget.rs` reads them by
-where the columns are, never by words. It is only asked while the list is open, and what it said counts for half an hour. Things are installed
+where the columns are, never by words. It is asked when the list opens, and every three hours while
+its island is on the bar, but not during a game. What it said counts for half an hour. Things are installed
 one after the other, without questions (`--silent`, and the licences of packages count as accepted); Windows itself still asks for administrator rights.
 Only the source `winget` is used, because the Store updates its apps by itself. What has no known version is not offered.
 

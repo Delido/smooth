@@ -9,8 +9,8 @@ The first version of this fork.
 
 ### New
 
-- Programs can be updated and installed with winget. Right-click the bar and choose "Update programs", or type a name in Start and choose
-  "Search programs to install". Updates run one after the other, and the pill says when one is ready or did not work.
+- Programs can be updated and installed with winget. An island on the bar counts the updates there are, and a click opens the list. Switch it off
+  under Settings → Bar → Islands. To install something, type its name there or in Start. Updates run one after the other, and the pill says when one is ready or did not work.
 - A right click on Visual Studio Code, on the bar or in Start, lists the last eight folders and workspaces. A click opens one.
 - The colours of Aurora in five variants: Ice, Mint, Violet, Ember and Rose. Choose one under Settings → Appearance → Colours.
 

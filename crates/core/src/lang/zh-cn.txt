@@ -570,4 +570,4 @@ winget does not answer = winget 没有响应
 Restart Windows to finish = 重启 Windows 以完成
 {} is ready = {} 已就绪
 Aurora is always dark = Aurora 始终为深色
-The list of programs asks winget, and winget its own source, when you open it or search in it. = 打开程序列表或在其中搜索时,会询问 winget,winget 再询问其自身的源。
+The list of programs asks winget, and winget its own source, when you open it or search in it, and every three hours while its island is on the bar. = 打开程序列表或在其中搜索时,以及其岛在栏上时每三小时,会询问 winget,winget 再询问其自身的源。

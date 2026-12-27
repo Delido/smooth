@@ -215,11 +215,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.folders = smooth_core::folders::read(&format!(r#"{{"entries":[{},{},{}]}}"#, one("Projects/smooth"), one("Projects/website"), one("Old/website")));
             What::Menu(Menu::App("Notes".into()))
         }
-        "programs" | "programs-search" | "programs-empty" | "programs-trouble" => {
+        "programs" | "programs-search" | "programs-empty" | "programs-trouble" | "programs-bar" => {
             let p = |name: &str, id: &str, version: &str, newer: &str| Package { name: name.into(), id: id.into(), version: version.into(), newer: newer.into() };
             let all = &mut st.programs;
             match name {
-                "programs" => {
+                "programs" | "programs-bar" => {
                     all.updates = vec![
                         p("Git", "Git.Git", "2.56.1", "2.57.0"),
                         p("Microsoft Edge", "Microsoft.Edge", "142.0.1", "143.0.2"),
@@ -242,6 +242,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 "programs-trouble" => all.trouble = true,
                 _ => {}
+            }
+            if name == "programs-bar" {
+                st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github | Island::Programs));
+                let at = st.cfg.bar.order.iter().position(|i| *i == Island::Apps).unwrap_or(0);
+                st.cfg.bar.order.insert(at + 1, Island::Programs);
+                return Some(vec![]);
             }
             st.field = Some(Field::Programs);
             What::Programs

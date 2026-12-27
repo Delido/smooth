@@ -79,6 +79,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Programs => Some(s.detail.clone()),
             _ => None,
         };
     }
@@ -102,6 +103,12 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Programs => match st.programs.open().count() {
+            _ if st.programs.busy() => format!("{}: {}", tr("Updates"), tr("Working…")),
+            0 if st.programs.looked.is_none() => tr("Updates").into(),
+            0 => tr("Everything is up to date").into(),
+            n => format!("{}: {n}", tr("Updates")),
+        },
         _ => String::new(),
     }
 }
@@ -140,6 +147,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Programs => Some((super::settings::island_name(i).into(), Act::Toggle(What::Programs))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -268,6 +276,30 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Programs => {
+            // Quiet while there is nothing to do.
+            let (n, busy) = (st.programs.open().count(), st.programs.busy());
+            let col = if busy {
+                c.accent
+            } else if n > 0 {
+                c.text
+            } else {
+                c.dim
+            };
+            f.add(H, |ui, r| ui.p.icon(g::PACKAGE, r, 17.0, col));
+            if n > 0 {
+                f.gap(-7.0);
+                let words = if n > 99 { "99+".to_string() } else { n.to_string() };
+                let w = (f.sh.measure(&words, 11.5, 600, None).0.ceil() + 11.0).max(20.0);
+                f.add(w, |ui, r| {
+                    let r = r.center(w, 20.0);
+                    ui.p.fill(r, 10.0, c.accent);
+                    ui.center(&words, r, 11.5, 600, c.on_accent);
+                });
+                f.gap(12.0);
+            }
+            return;
+        }
         Island::Status => {
             f.gap(6.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
