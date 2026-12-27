@@ -74,7 +74,7 @@ fn network_answers() {
 fn releases() {
     feed(
         &[
-            r##"{"tag_name":"v0.3.0","html_url":"https://github.com/fursonek/smooth/releases/tag/v0.3.0","body":"Hi\n## New\n- **a** [b](c) `d`\n  e","assets":[{"name":"smooth.exe","size":3000000,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/fursonek/smooth/releases/assets/1","browser_download_url":"https://github.com/fursonek/smooth/releases/download/v0.3.0/smooth.exe"}]}"##,
+            r##"{"tag_name":"v0.3.0","html_url":"https://github.com/Delido/smooth/releases/tag/v0.3.0","body":"Hi\n## New\n- **a** [b](c) `d`\n  e","assets":[{"name":"smooth.exe","size":3000000,"digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","url":"https://api.github.com/repos/Delido/smooth/releases/assets/1","browser_download_url":"https://github.com/Delido/smooth/releases/download/v0.3.0/smooth.exe"}]}"##,
         ],
         |t| drop(release::read(t)),
     );
@@ -155,4 +155,16 @@ fn text_fields() {
         assert!(a <= b && b <= t.len());
         let _ = (t.selected(), t.before(b));
     }
+}
+
+#[test]
+fn other_programs() {
+    let tables = "Name  장치 ID   Version Available Source\n----------------------------------------\nGit   Git.Git   2.1     2.2       winget\n1 upgrades available.\n\nName    Id        Version Available Source\n------------------------------------------\n메모장  Discord.D 1.0     1.1       winget\n";
+    feed(&[tables], |t| {
+        drop((winget::updates(t), winget::found(t), winget::outcome(1, t)));
+        assert!(winget::updates(t).iter().all(|p| winget::sound(&p.id)));
+    });
+    feed(&[r#"{"entries":[{"folderUri":"file:///c%3A/schlie%C3%9Ffach"},{"workspace":{"configPath":"file:///d%3A/a.code-workspace"}},{"folderUri":"file://nas/b"}]}"#], |t| {
+        drop(folders::labels(&folders::read(t)))
+    });
 }

@@ -3,6 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.7.0
+
+The first version of this fork.
+
+### New
+
+- Programs can be updated and installed with winget. Right-click the bar and choose "Update programs", or type a name in Start and choose
+  "Search programs to install". Updates run one after the other, and the pill says when one is ready or did not work.
+- A right click on Visual Studio Code, on the bar or in Start, lists the last eight folders and workspaces. A click opens one.
+- The colours of Aurora in five variants: Ice, Mint, Violet, Ember and Rose. Choose one under Settings → Appearance → Colours.
+
+### Different from the original
+
+- New versions come from github.com/Delido/smooth.
+
 ## 0.6.0
 
 ### New

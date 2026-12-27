@@ -135,6 +135,10 @@ pub struct Palette {
     pub line: Color,
     pub accent: Color,
     pub on_accent: Color,
+    /// The second colour, for what has two.
+    pub second: Color,
+    /// The button that matters most: what it is filled with, and its words.
+    pub primary: (Color, Color),
     /// Glass tint, top and bottom.
     pub tint: (Color, Color),
     /// The opaque fallback when Windows' transparency effects are off.
@@ -166,6 +170,8 @@ impl Palette {
                 line: Color::WHITE.alpha(0.09),
                 accent,
                 on_accent,
+                second: accent.mix(rgb(0xf6f6f8), 0.55),
+                primary: (accent, on_accent),
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
                 solid: Color::from_hsl(h, 0.10, 0.09),
                 rim: Color::WHITE.alpha(0.16),
@@ -194,6 +200,8 @@ impl Palette {
                 line: Color::BLACK.alpha(0.08),
                 accent,
                 on_accent: Color::WHITE,
+                second: accent.mix(rgb(0x16161a), 0.55),
+                primary: (accent, Color::WHITE),
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
                 solid: Color::from_hsl(h, 0.16, 0.95),
                 rim: Color::WHITE.alpha(0.7),
@@ -203,11 +211,47 @@ impl Palette {
             }
         }
     }
+    /// Aurora: the black of deep space with a trace of two colours. Surfaces are never filled with them; the button that
+    /// matters most is a dark pill with coloured words.
+    pub fn aurora([a, b, light]: [Color; 3], strength: f32) -> Self {
+        let strength = strength.clamp(0.3, 0.95);
+        let accent = readable(a);
+        let ink = rgb(0xaab6e0);
+        Self {
+            text: rgb(0xeceef4),
+            dim: rgb(0xa3a9ba),
+            faint: rgb(0x7d8499),
+            card: ink.alpha(0.07),
+            track: ink.alpha(0.14),
+            well: rgb(0x06070b).alpha(0.38),
+            raised: ink.alpha(0.18),
+            glow: ink.alpha(0.08),
+            line: Color::WHITE.alpha(0.08),
+            second: b,
+            primary: (rgb(0x12151e).mix(a, 0.24), light),
+            tint: (rgb(0x0e1118).mix(a, 0.10).alpha(strength), rgb(0x06070b).mix(b, 0.04).alpha((strength + 0.08).min(0.97))),
+            solid: rgb(0x0e1118),
+            rim: a.mix(Color::WHITE, 0.45).alpha(0.24),
+            good: rgb(0x34d399),
+            warn: rgb(0xfbbf24),
+            bad: readable(rgb(0xf43f5e)),
+            ..Self::new(true, accent, strength)
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aurora_can_be_read() {
+        // Ice, mint, violet, ember, rose.
+        for (a, b, light) in [(0x3b82f6, 0x22d3ee, 0x93c5fd), (0x14b8a6, 0x818cf8, 0x99f6e4), (0x8b5cf6, 0x22d3ee, 0xc4b5fd), (0xf97316, 0xf43f5e, 0xfdba74), (0xec4899, 0xa855f7, 0xf9a8d4)] {
+            let p = Palette::aurora([a, b, light].map(rgb), 0.7);
+            assert!(p.dark && p.text.contrast(p.solid) > 12.0 && p.dim.contrast(p.solid) > 7.0 && p.faint.contrast(p.solid) > 4.5);
+            assert!(p.primary.1.contrast(p.primary.0) > 7.0 && p.on_accent.contrast(p.accent) > 4.5 && p.accent.contrast(p.solid) > 4.5 && p.bad.contrast(p.solid) > 4.5, "{a:x}");
+        }
+    }
     #[test]
     fn hsl_round_trip() {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {

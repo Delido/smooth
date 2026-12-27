@@ -29,6 +29,16 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
+/// The last folders of an editor, above everything else: they are what its menu is opened for.
+fn folders(st: &State, id: &str) -> Vec<Option<Item>> {
+    let head = Item { glyph: QUESTION, label: tr("Recent").into(), act: Act::None, bad: false };
+    let labels = smooth_core::folders::labels(&st.folders);
+    let line = |(f, label): (&smooth_core::folders::Folder, String)| Some(Item { glyph: if f.workspace { g::CODE } else { g::FOLDER }, label, act: Act::Folder(id.into(), f.args()), bad: false });
+    match st.folders.as_slice() {
+        [] => vec![],
+        all => std::iter::once(Some(head)).chain(all.iter().zip(labels).map(line)).chain([None]).collect(),
+    }
+}
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
@@ -38,7 +48,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let windows = st.windows_on(id, monitor).len();
             let open = windows > 0;
             let game = id.starts_with("steam:");
-            let mut v = vec![];
+            let mut v = folders(st, id);
             if open && !game {
                 v.push(i(g::ADD, tr("New window"), Act::NewWindow(id.clone())));
             } else if !open {
@@ -68,7 +78,8 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
-            let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
+            let mut v = folders(st, id);
+            v.push(i(g::WINDOW, tr("Open"), Act::Launch(id.clone())));
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
@@ -95,6 +106,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
+                i(g::DOWNLOAD, tr("Update programs"), Act::Open(What::Programs)),
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
@@ -189,5 +201,25 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         }
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn an_editor_begins_with_its_folders() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let id = "Microsoft.VisualStudioCode";
+        let first = |st: &State, m: Menu| items(st, 0, &m).into_iter().flatten().map(|i| i.label).next().unwrap();
+        assert_eq!(first(&st, Menu::App(id.into())), "Open");
+        st.folders = smooth_core::folders::read(r#"{"entries":[{"folderUri":"file:///c%3A/a/smooth"}]}"#);
+        for m in [Menu::App(id.into()), Menu::StartApp(id.into())] {
+            let v: Vec<_> = items(&st, 0, &m).into_iter().flatten().collect();
+            assert_eq!((v[0].label.as_str(), v[1].label.as_str()), ("Recent", "smooth"));
+            assert!(matches!(&v[1].act, Act::Folder(app, args) if app == id && args == "--folder-uri \"file:///c%3A/a/smooth\""));
+        }
+        assert_eq!(first(&st, Menu::Power), "Lock");
     }
 }

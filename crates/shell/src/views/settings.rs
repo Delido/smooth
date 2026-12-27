@@ -216,7 +216,15 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Look => {
             l.section(tr("Glass"));
-            l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            l.pick(
+                tr("Colours"),
+                tr("Aurora is always dark"),
+                picks!(cfg.look.scheme, look.scheme; "Smooth" => Scheme::Smooth, "Ice" => Scheme::Ice, "Mint" => Scheme::Mint, "Violet" => Scheme::Violet, "Ember" => Scheme::Ember, "Rose" => Scheme::Rose),
+            );
+            let own = cfg.look.scheme == Scheme::Smooth;
+            if own {
+                l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            }
             l.pick(
                 tr("Background"),
                 tr("Live blurs what is behind; wallpaper costs less"),
@@ -226,7 +234,9 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
-            accent(l);
+            if own {
+                accent(l);
+            }
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
@@ -464,6 +474,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("The list of programs asks winget, and winget its own source, when you open it or search in it."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

@@ -6,7 +6,7 @@ use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Island, Scheme};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -18,6 +18,7 @@ use smooth_core::stash::{Picture, Sort, StashKind};
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::{Plan, Window};
+use smooth_core::winget::{Package, Step};
 use smooth_core::{rect, Rect};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
@@ -40,6 +41,10 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if let Some(c) = val("scheme").and_then(|s| Scheme::ALL.iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(s))) {
+            st.cfg.look.scheme = *c;
+            st.pal = c.aurora().map_or(st.pal, |a| Palette::aurora(a, st.cfg.look.tint));
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));
@@ -205,6 +210,42 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "menu-folders" => {
+            let one = |p: &str| format!(r#"{{"folderUri":"file:///c%3A/{p}"}}"#);
+            st.folders = smooth_core::folders::read(&format!(r#"{{"entries":[{},{},{}]}}"#, one("Projects/smooth"), one("Projects/website"), one("Old/website")));
+            What::Menu(Menu::App("Notes".into()))
+        }
+        "programs" | "programs-search" | "programs-empty" | "programs-trouble" => {
+            let p = |name: &str, id: &str, version: &str, newer: &str| Package { name: name.into(), id: id.into(), version: version.into(), newer: newer.into() };
+            let all = &mut st.programs;
+            match name {
+                "programs" => {
+                    all.updates = vec![
+                        p("Git", "Git.Git", "2.56.1", "2.57.0"),
+                        p("Microsoft Edge", "Microsoft.Edge", "142.0.1", "143.0.2"),
+                        p("Paint", "Some.Paint", "1.0", "1.1"),
+                        p("7-Zip 26.06 (x64)", "7zip.7zip", "26.06", "26.07"),
+                        p("Blender", "BlenderFoundation.Blender", "5.3.1", "5.3.2"),
+                        p("GIMP", "GIMP.GIMP.3", "3.2.8", "3.2.10"),
+                    ];
+                    let steps = [("Git.Git", Step::Running), ("Microsoft.Edge", Step::Waiting), ("Some.Paint", Step::Failed("The installer was cancelled.".into())), ("7zip.7zip", Step::Restart)];
+                    all.steps = steps.into_iter().map(|(id, s)| (id.to_string(), s)).collect();
+                }
+                "programs-search" => {
+                    all.query = "visual".into();
+                    all.found = Some(vec![
+                        p("Microsoft Visual Studio Code", "Microsoft.VisualStudioCode", "1.151.1", ""),
+                        p("Microsoft Visual Studio Code Insiders", "Microsoft.VisualStudioCode.Insiders", "1.149.0", ""),
+                    ]);
+                    all.installed.insert("Microsoft.VisualStudioCode".into());
+                    st.drafts.insert(Field::Programs, TextBox::new("visual"));
+                }
+                "programs-trouble" => all.trouble = true,
+                _ => {}
+            }
+            st.field = Some(Field::Programs);
+            What::Programs
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

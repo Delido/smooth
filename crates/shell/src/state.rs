@@ -12,6 +12,7 @@ use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
+use smooth_core::winget::{Package, Step};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::RefCell;
@@ -29,6 +30,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// Programs that can be updated or installed.
+    Programs,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -116,6 +119,8 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The search for programs to install.
+    Programs,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -165,6 +170,14 @@ pub enum Act {
     StartPin(String, bool),
     Uninstall(String),
     HideApp(String),
+    /// Open something in the editor of this app: the arguments it takes.
+    Folder(String, String),
+    /// Look for programs with this name.
+    FindProgram(String),
+    /// Have winget install or update these: id and name.
+    Winget(Vec<(String, String)>),
+    /// Ask it again what is out of date.
+    LookForPrograms,
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
@@ -281,6 +294,32 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+}
+
+/// What winget knows.
+#[derive(Clone, Debug, Default)]
+pub struct Programs {
+    pub updates: Vec<Package>,
+    pub installed: HashSet<String>,
+    /// When it said so.
+    pub looked: Option<Instant>,
+    pub looking: bool,
+    /// What was searched for last, and what came of it. `None`: still at it.
+    pub query: String,
+    pub found: Option<Vec<Package>>,
+    /// winget is missing or does not answer.
+    pub trouble: bool,
+    /// What has been asked for since the start, by id.
+    pub steps: HashMap<String, Step>,
+}
+impl Programs {
+    pub fn busy(&self) -> bool {
+        self.steps.values().any(Step::busy)
+    }
+    /// Those that can still be updated with one click.
+    pub fn open(&self) -> impl Iterator<Item = &Package> {
+        self.updates.iter().filter(|p| !matches!(self.steps.get(&p.id), Some(Step::Waiting | Step::Running | Step::Done | Step::Restart)))
+    }
 }
 
 /// What is known about new versions.
@@ -409,6 +448,9 @@ pub struct State {
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
+    pub programs: Programs,
+    /// The last folders of the editor whose menu is open.
+    pub folders: Vec<smooth_core::folders::Folder>,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -494,6 +536,8 @@ impl State {
             found: Default::default(),
             github: vec![],
             update: Update::default(),
+            programs: Programs::default(),
+            folders: vec![],
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

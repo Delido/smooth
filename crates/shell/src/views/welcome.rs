@@ -89,7 +89,7 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
 pub fn mark(ui: &Ui, r: Rect) {
     let c = ui.c;
     let (s, gap) = (r.w * 0.46, r.w * 0.08);
-    for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
+    for (i, col) in [c.accent, c.second, c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
         ui.p.fill(rect(r.x + (i % 2) as f32 * (s + gap), r.y + (i / 2) as f32 * (s + gap), s, s), s * 0.38, col);
     }
 }

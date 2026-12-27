@@ -51,6 +51,10 @@ choice!(
 );
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
+choice!(
+    /// Where the colours come from: the wallpaper, or one of the variants of Aurora, which is always dark.
+    Scheme { Smooth, Ice, Mint, Violet, Ember, Rose }
+);
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
@@ -66,6 +70,21 @@ impl Size {
             Size::Large => 1.14,
             Size::Larger => 1.3,
         }
+    }
+}
+
+impl Scheme {
+    /// The two colours of a variant of Aurora, and the light one for words. From github.com/Delido/app-themes.
+    pub fn aurora(self) -> Option<[Color; 3]> {
+        let [a, b, light] = match self {
+            Scheme::Smooth => return None,
+            Scheme::Ice => [0x3b82f6, 0x22d3ee, 0x93c5fd],
+            Scheme::Mint => [0x14b8a6, 0x818cf8, 0x99f6e4],
+            Scheme::Violet => [0x8b5cf6, 0x22d3ee, 0xc4b5fd],
+            Scheme::Ember => [0xf97316, 0xf43f5e, 0xfdba74],
+            Scheme::Rose => [0xec4899, 0xa855f7, 0xf9a8d4],
+        };
+        Some([a, b, light].map(crate::color::rgb))
     }
 }
 
@@ -168,6 +187,7 @@ pub struct General {
 #[serde(default)]
 pub struct Look {
     pub theme: Theme,
+    pub scheme: Scheme,
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
@@ -324,6 +344,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
+            scheme: Scheme::Smooth,
             glass: Glass::Live,
             tint: 0.62,
             accent: String::new(),

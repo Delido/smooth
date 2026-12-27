@@ -67,6 +67,28 @@ impl App {
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
+            Act::Folder(id, args) => {
+                let running = || self.st.wins.iter().find(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.exe.clone());
+                let exe = self.st.app(&id).map(|a| a.target.clone()).filter(|t| t.contains(":\\")).or_else(running).filter(|e| !e.is_empty());
+                match exe {
+                    Some(exe) => {
+                        self.expect();
+                        self.close(false);
+                        self.starts(&id);
+                        util::thread("launch", move || {
+                            util::run(&exe, &args, false);
+                        });
+                    }
+                    None => self.say(tr("That did not work"), &self.st.app_name(&id)),
+                }
+            }
+            Act::FindProgram(name) => {
+                self.open(What::Programs, Some(at.monitor), None);
+                self.st.drafts.insert(Field::Programs, TextBox::new(&name));
+                self.after(Tick::Winget, 0);
+            }
+            Act::LookForPrograms => self.look_for_programs(),
+            Act::Winget(list) => self.install(list),
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {
@@ -533,6 +555,7 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
+            Field::Programs => self.after(Tick::Winget, 0),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

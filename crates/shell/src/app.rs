@@ -64,6 +64,8 @@ pub enum Tick {
     Switcher,
     Apps,
     Files,
+    /// Look in winget for what is typed there.
+    Winget,
     Towns,
     Rescan,
     Weather,
@@ -638,6 +640,7 @@ impl App {
                     jobs::files(&self.link, q);
                 }
             }
+            Tick::Winget => self.search_programs(),
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
@@ -1079,6 +1082,7 @@ impl App {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
             }
+            Msg::Winget(m) => self.winget(m),
             Msg::Recent(v) => {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
@@ -1178,6 +1182,7 @@ impl App {
         smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.gfx.shared.set_locale(smooth_core::i18n::tag());
+        let aurora = cfg.look.scheme.aurora();
         let dark = match cfg.look.theme {
             Theme::Dark => true,
             Theme::Light => false,
@@ -1197,7 +1202,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = aurora.map_or_else(|| Palette::new(dark, accent, cfg.look.tint), |c| Palette::aurora(c, cfg.look.tint));
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1705,6 +1710,7 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
+            What::Programs => self.open_programs(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1796,6 +1802,9 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
+        if let What::Menu(Menu::App(id) | Menu::StartApp(id)) = &what {
+            self.st.folders = jobs::folders(id);
+        }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {

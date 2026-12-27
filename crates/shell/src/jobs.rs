@@ -3,11 +3,13 @@ use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::folders::Folder;
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
+use smooth_core::winget::{self, Package, Step};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use smooth_platform::util::{data_dir, hwnd, thread, to_local};
@@ -50,6 +52,7 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
+    Winget(Winget),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
@@ -294,6 +297,89 @@ pub fn wallpapers(link: &Link) {
     thread("wallpapers", move || link.send(Msg::Wallpapers(os::wallpaper::choices(60))));
 }
 
+/// The last folders of an editor, if this app is one. A menu waits for them, so there is not much time: a folder on a
+/// network that is gone would take long to say so.
+pub fn folders(app: &str) -> Vec<Folder> {
+    let Some(e) = smooth_core::folders::editor(app) else { return vec![] };
+    let (tx, rx) = channel();
+    thread("folders", move || {
+        let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
+        let list = |f: &&str| {
+            let rows = os::sqlite::Db::open(&home.join(f))?.rows(c"SELECT value FROM ItemTable WHERE key = 'history.recentlyOpenedPathsList'", 0)?;
+            Some(smooth_core::folders::read(rows.first()?.first()?)).filter(|v| !v.is_empty())
+        };
+        let mut v = e.files.iter().find_map(list).unwrap_or_default();
+        let _ = tx.send(v.iter().take(FOLDERS).cloned().collect::<Vec<_>>());
+        // Deleted ones only get in the way.
+        let mut left = FOLDERS;
+        v.retain(|f| {
+            left > 0 && f.path.as_ref().is_none_or(|p| std::path::Path::new(p).exists()) && {
+                left -= 1;
+                true
+            }
+        });
+        let _ = tx.send(v);
+    });
+    let until = Instant::now() + Duration::from_millis(150);
+    let mut v = vec![];
+    while let Ok(better) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        v = better;
+    }
+    v
+}
+const FOLDERS: usize = 8;
+
+/// News from winget.
+pub enum Winget {
+    /// What is out of date, and the ids of what is installed. `None` when it could not be asked.
+    Updates(Option<(Vec<Package>, Vec<String>)>),
+    Found(String, Option<Vec<Package>>),
+    Step(String, String, Step),
+}
+/// Runs winget without a window: the code it ended with, and what it said.
+fn winget(args: &[&str]) -> Option<(i32, String)> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let mut c = Command::new("winget");
+    c.args(args).args(["--source", "winget", "--accept-source-agreements", "--disable-interactivity"]);
+    let out = c.stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0).output().ok()?;
+    Some((out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned()))
+}
+/// It answers with this when there is nothing to list.
+const NOTHING: i32 = 0x8A15_0014u32 as i32;
+fn answer(args: &[&str]) -> Option<String> {
+    winget(args).filter(|r| matches!(r.0, 0 | NOTHING)).map(|r| r.1)
+}
+pub fn updates(link: &Link) {
+    let link = link.clone();
+    thread("winget", move || {
+        let both = || Some((winget::updates(&answer(&["upgrade"])?), winget::installed(&answer(&["list"])?)));
+        link.send(Msg::Winget(Winget::Updates(both())));
+    });
+}
+pub fn programs(link: &Link, query: String) {
+    let link = link.clone();
+    thread("winget", move || {
+        // With the sign for equals nothing that is typed can be taken for an option.
+        let found = answer(&["search", &format!("--query={query}"), "--count", "40"]).map(|t| winget::found(&t));
+        link.send(Msg::Winget(Winget::Found(query, found)));
+    });
+}
+/// Installs or updates one after the other, as Windows does not do two at a time anyway.
+pub fn install(link: &Link, list: Vec<(String, String, bool)>) {
+    static TURN: Mutex<()> = Mutex::new(());
+    let link = link.clone();
+    thread("winget", move || {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        for (id, name, update) in list {
+            let send = |s| link.send(Msg::Winget(Winget::Step(id.clone(), name.clone(), s)));
+            send(Step::Running);
+            let args = [if update { "upgrade" } else { "install" }, "--id", &id, "--exact", "--silent", "--accept-package-agreements"];
+            send(winget(&args).map_or_else(|| Step::Failed(tr("winget does not answer").into()), |(code, out)| winget::outcome(code, &out)));
+        }
+    });
+}
+
 static QUERY: AtomicU64 = AtomicU64::new(0);
 pub fn files(link: &Link, query: String) {
     let link = link.clone();
@@ -536,4 +622,31 @@ pub fn choose_icon(link: &Link, id: String) {
             link.send(Msg::ChosenIcon(id, p));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Asks what is really on this computer: `cargo test -p smooth-shell -- --ignored --nocapture this_computer`.
+    #[test]
+    #[ignore]
+    fn this_computer() {
+        let t = Instant::now();
+        let v = folders("Microsoft.VisualStudioCode");
+        println!("{} folders in {:?}: {:?}", v.len(), t.elapsed(), smooth_core::folders::labels(&v));
+        // Without its program no folder could be opened.
+        let (tx, rx) = channel();
+        thread("apps", move || drop(tx.send(os::apps::installed())));
+        let app = rx.recv().unwrap().into_iter().find(|a| a.id == "Microsoft.VisualStudioCode").expect("no such app");
+        println!("{}", app.target);
+        assert!(std::path::Path::new(&app.target).is_file());
+        for args in
+            [&["upgrade"][..], &["upgrade", "--include-unknown"], &["list"], &["search", "--query=visual studio", "--count", "40"], &["search", "--query=--help"], &["search", "--query=zzzzqqqq"]]
+        {
+            let t = Instant::now();
+            let (code, out) = winget(args).expect("winget is missing");
+            println!("{args:?}: 0x{code:08X} in {:?}, cut {}, updates {:?}, rows {}", t.elapsed(), out.contains('…'), winget::updates(&out), winget::found(&out).len());
+            assert!(answer(args).is_some());
+        }
+    }
 }

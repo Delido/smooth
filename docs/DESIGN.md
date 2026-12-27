@@ -239,6 +239,18 @@ Packages are removed by Windows directly, games by Steam, and the rest by their 
 names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
 process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 
+## Programs from winget
+
+winget prints tables for people, in the language of Windows, and has no other output for `upgrade`, `search` and `list`. `core/winget.rs` reads them by
+where the columns are, never by words. It is only asked while the list is open, and what it said counts for half an hour. Things are installed
+one after the other, without questions (`--silent`, and the licences of packages count as accepted); Windows itself still asks for administrator rights.
+Only the source `winget` is used, because the Store updates its apps by itself. What has no known version is not offered.
+
+## The folders of an editor
+
+Visual Studio Code keeps its last folders in a database, since 2026 in `~/.vscode-shared` and before that with its settings. It is opened read-only when
+the menu opens, on another thread, and the menu waits 150 ms at most. A folder is opened by its address, so those on other computers work too.
+
 ## Updating
 
 `shell/update.rs` does it, `core/release.rs` reads what GitHub says. Smooth looks for a new version 40 seconds after it starts and every six hours, and tells about each
