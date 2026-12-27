@@ -493,6 +493,7 @@ Update to {} = Aggiorna a {}
 You have {} = Versione attuale: {}
 Looking for a new version… = Ricerca nuova versione…
 This is the newest version = Questa è la versione più recente
+No version has been published yet = Nessuna versione ancora pubblicata
 All changes = Tutte le modifiche
 Fetching the new version = Download nuova versione
 Starting it = Avvio in corso

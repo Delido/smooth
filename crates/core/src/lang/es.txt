@@ -496,6 +496,7 @@ Update to {} = Actualizar a {}
 You have {} = Tienes {}
 Looking for a new version… = Buscando una nueva versión…
 This is the newest version = Esta es la versión más reciente
+No version has been published yet = Aún no se ha publicado ninguna versión
 All changes = Todos los cambios
 Fetching the new version = Descargando la nueva versión
 Starting it = Iniciándola

@@ -497,6 +497,7 @@ Update to {} = Cập nhật lên {}
 You have {} = Bạn có {}
 Looking for a new version… = Đang tìm phiên bản mới…
 This is the newest version = Đây là phiên bản mới nhất
+No version has been published yet = Chưa có phiên bản nào được phát hành
 All changes = Tất cả thay đổi
 Fetching the new version = Đang tải phiên bản mới
 Starting it = Đang khởi động

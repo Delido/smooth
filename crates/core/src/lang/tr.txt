@@ -496,6 +496,7 @@ Update to {} = {} sürümüne güncelle
 You have {} = Yüklü sürüm: {}
 Looking for a new version… = Yeni sürüm aranıyor…
 This is the newest version = En güncel sürümü kullanıyorsunuz
+No version has been published yet = Henüz yayımlanmış sürüm yok
 All changes = Tüm değişiklikler
 Fetching the new version = Yeni sürüm indiriliyor
 Starting it = Başlatılıyor

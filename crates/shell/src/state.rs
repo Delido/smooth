@@ -346,6 +346,14 @@ impl Update {
     pub fn newer(&self) -> Option<&Release> {
         self.release.as_ref().filter(|r| r.version > Version::own())
     }
+    /// What there is to say when there is nothing newer.
+    pub fn nothing_newer(&self) -> &'static str {
+        if self.release.is_some() {
+            smooth_core::i18n::tr("This is the newest version")
+        } else {
+            smooth_core::i18n::tr("No version has been published yet")
+        }
+    }
     pub fn busy(&self) -> bool {
         matches!(self.stage, Stage::Fetching(_) | Stage::Ready)
     }

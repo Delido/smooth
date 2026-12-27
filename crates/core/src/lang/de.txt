@@ -494,6 +494,7 @@ Update to {} = Auf {} aktualisieren
 You have {} = Installiert: {}
 Looking for a new version… = Suche nach neuer Version…
 This is the newest version = Das ist die neueste Version
+No version has been published yet = Noch keine Version veröffentlicht
 All changes = Alle Änderungen
 Fetching the new version = Neue Version wird geladen
 Starting it = Wird gestartet

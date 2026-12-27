@@ -494,6 +494,7 @@ Update to {} = Frissítés erre: {}
 You have {} = Neked ez van: {}
 Looking for a new version… = Új verzió keresése…
 This is the newest version = Ez a legújabb verzió
+No version has been published yet = Még nem jelent meg verzió
 All changes = Minden változás
 Fetching the new version = Az új verzió letöltése
 Starting it = Indítása

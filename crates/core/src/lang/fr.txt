@@ -494,6 +494,7 @@ Update to {} = Mettre à jour vers {}
 You have {} = Version actuelle : {}
 Looking for a new version… = Recherche de mise à jour…
 This is the newest version = Vous avez la dernière version
+No version has been published yet = Aucune version publiée pour l’instant
 All changes = Voir les nouveautés
 Fetching the new version = Téléchargement de la mise à jour
 Starting it = Démarrage

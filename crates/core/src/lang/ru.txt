@@ -493,6 +493,7 @@ Update to {} = Обновить до {}
 You have {} = Установлена версия {}
 Looking for a new version… = Проверка обновлений…
 This is the newest version = Установлена последняя версия
+No version has been published yet = Ещё не опубликовано ни одной версии
 All changes = Все изменения
 Fetching the new version = Загрузка новой версии
 Starting it = Запуск

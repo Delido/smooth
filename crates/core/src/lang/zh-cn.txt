@@ -496,6 +496,7 @@ Update to {} = 更新到 {}
 You have {} = 当前版本 {}
 Looking for a new version… = 正在检查更新…
 This is the newest version = 已是最新版本
+No version has been published yet = 尚未发布任何版本
 All changes = 全部更新内容
 Fetching the new version = 正在下载新版本
 Starting it = 正在启动

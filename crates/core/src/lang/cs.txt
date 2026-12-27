@@ -494,6 +494,7 @@ Update to {} = Aktualizovat na {}
 You have {} = Máte {}
 Looking for a new version… = Hledání nové verze…
 This is the newest version = Toto je nejnovější verze
+No version has been published yet = Zatím nebyla vydána žádná verze
 All changes = Všechny změny
 Fetching the new version = Stahování nové verze
 Starting it = Spouštění

@@ -496,6 +496,7 @@ Update to {} = {} に更新
 You have {} = 現在のバージョン: {}
 Looking for a new version… = 新しいバージョンを確認しています…
 This is the newest version = 最新バージョンです
+No version has been published yet = 公開されたバージョンはまだありません
 All changes = すべての変更点
 Fetching the new version = 新しいバージョンをダウンロードしています
 Starting it = 起動しています
