@@ -7,12 +7,12 @@ use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::packages::{Do, Package, Source, Step};
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
-use smooth_core::winget::{Package, Step};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::RefCell;
@@ -76,6 +76,10 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    /// A program in the list of those from package managers.
+    Package(Package),
+    /// Asks before that is removed.
+    Unpack(Package),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,11 +93,12 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
+    Packages,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Packages, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -190,9 +195,12 @@ pub enum Act {
     Folder(String, String),
     /// Look for programs with this name.
     FindProgram(String),
-    /// Have winget install or update these: id and name.
-    Winget(Vec<(String, String)>),
-    /// Ask it again what is out of date.
+    /// Have these installed, updated or removed.
+    Packages(Do, Vec<Package>),
+    Shelf(Shelf),
+    /// Show only what comes from there.
+    From(Option<Source>),
+    /// Ask again what is out of date.
     LookForPrograms,
     Hand(Hand),
     ChooseIcon(String),
@@ -385,29 +393,61 @@ impl Share {
     }
 }
 
-/// What winget knows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shelf {
+    #[default]
+    Updates,
+    Installed,
+    /// Everything there is, searched for by name.
+    New,
+}
+
+/// What the package managers know.
 #[derive(Clone, Debug, Default)]
 pub struct Programs {
+    pub shelf: Shelf,
+    pub only: Option<Source>,
     pub updates: Vec<Package>,
-    pub installed: HashSet<String>,
-    /// When it said so.
+    pub installed: Vec<Package>,
+    /// Those that are on this computer; empty until somebody has looked.
+    pub sources: Vec<Source>,
+    /// When all of them had been asked.
     pub looked: Option<Instant>,
-    pub looking: bool,
-    /// What was searched for last, and what came of it. `None`: still at it.
+    /// Somebody is finding out which ones there are.
+    pub starting: bool,
+    /// These have not answered yet.
+    pub looking: HashSet<Source>,
+    /// What was searched for last, who has not answered yet, and what was found so far.
     pub query: String,
-    pub found: Option<Vec<Package>>,
-    /// winget is missing or does not answer.
-    pub trouble: bool,
-    /// What has been asked for since the start, by id.
+    pub searching: Option<HashSet<Source>>,
+    pub found: Vec<Package>,
+    /// These do not answer, the last time they were asked.
+    pub silent: HashSet<Source>,
+    /// What has been asked for since the start, by the key of the package.
     pub steps: HashMap<String, Step>,
 }
 impl Programs {
     pub fn busy(&self) -> bool {
         self.steps.values().any(Step::busy)
     }
-    /// Those that can still be updated with one click.
-    pub fn open(&self) -> impl Iterator<Item = &Package> {
-        self.updates.iter().filter(|p| !matches!(self.steps.get(&p.id), Some(Step::Waiting | Step::Running | Step::Done | Step::Restart)))
+    pub fn asking(&self) -> bool {
+        self.starting || !self.looking.is_empty()
+    }
+    /// The new answer of a source takes the place of its old one. The others stay where they are, as somebody may be
+    /// about to click one of them.
+    pub fn replace(list: &mut Vec<Package>, from: Source, new: Vec<Package>) {
+        let at = list.iter().position(|p| p.from == from).unwrap_or(list.len());
+        list.retain(|p| p.from != from);
+        list.splice(at..at, new);
+    }
+    /// It is gone, or nobody wants to hear of this source any more.
+    pub fn forget(&mut self, gone: impl Fn(&Package) -> bool) {
+        for l in [&mut self.updates, &mut self.installed, &mut self.found] {
+            l.retain(|p| !gone(p));
+        }
+    }
+    pub fn same<'a>(list: &'a [Package], p: &Package) -> Option<&'a Package> {
+        list.iter().find(|x| x.from == p.from && x.id.eq_ignore_ascii_case(&p.id))
     }
 }
 
@@ -692,6 +732,14 @@ impl State {
                 None
             }
         }
+    }
+    /// Updates for programs, without those nobody wants to hear about.
+    pub fn outdated(&self) -> impl Iterator<Item = &Package> {
+        self.programs.updates.iter().filter(|p| !self.cfg.packages.ignored.contains(&p.key()))
+    }
+    /// Those that can still be made with one click.
+    pub fn open_updates(&self) -> impl Iterator<Item = &Package> {
+        self.outdated().filter(|p| !matches!(self.programs.steps.get(&p.key()), Some(Step::Waiting | Step::Running | Step::Done | Step::Restart)))
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {

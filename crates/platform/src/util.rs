@@ -253,6 +253,28 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
         r.0 as isize > 32
     }
 }
+/// Run something as administrator, unseen, and wait for it: the code it ended with. `None` when Windows did not start it,
+/// for instance because the user said no.
+pub fn run_as_admin(exe: &std::path::Path, args: &str) -> Option<i32> {
+    let (exe, args) = (HSTRING::from(exe.as_os_str()), HSTRING::from(args));
+    let mut i = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(exe.as_ptr()),
+        lpParameters: PCWSTR(args.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    unsafe {
+        ShellExecuteExW(&mut i).ok()?;
+        let mut code = 0;
+        WaitForSingleObject(i.hProcess, INFINITE);
+        let known = GetExitCodeProcess(i.hProcess, &mut code);
+        let _ = CloseHandle(i.hProcess);
+        known.ok().map(|_| code as i32)
+    }
+}
 /// Open a file with the program that changes such files.
 pub fn edit(path: &str) -> bool {
     unsafe { ShellExecuteW(None, w!("edit"), &HSTRING::from(path), None, None, SW_SHOWNORMAL).0 as isize > 32 }

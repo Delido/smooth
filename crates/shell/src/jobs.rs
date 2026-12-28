@@ -6,13 +6,13 @@ use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::folders::Folder;
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
+use smooth_core::packages::{self, Do, Package, Source, Step};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
-use smooth_core::winget::{self, Package, Step};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
-use smooth_platform::util::{data_dir, hwnd, thread, to_local};
+use smooth_platform::util::{self, data_dir, hwnd, thread, to_local};
 use smooth_platform::Post;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -52,7 +52,7 @@ pub enum Msg {
     Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
-    Winget(Winget),
+    Packages(News),
     Share(os::share::Event),
     /// Files to send, and to whom if that is clear.
     Chosen(Option<String>, Vec<String>),
@@ -332,55 +332,145 @@ pub fn folders(app: &str) -> Vec<Folder> {
 }
 const FOLDERS: usize = 8;
 
-/// News from winget.
-pub enum Winget {
-    /// What is out of date, and the ids of what is installed. `None` when it could not be asked.
-    Updates(Option<(Vec<Package>, Vec<String>)>),
-    Found(String, Option<Vec<Package>>),
-    Step(String, String, Step),
+/// News from the package managers.
+pub enum News {
+    /// These are asked now; `true` when that is all there are.
+    Asking(Vec<Source>, bool),
+    /// What is out of date, and what is installed. `None` when it could not be asked.
+    State(Source, Option<(Vec<Package>, Vec<Package>)>),
+    /// These are searched for that.
+    Searching(String, Vec<Source>),
+    Found(String, Source, Option<Vec<Package>>),
+    Step(Do, Package, Step),
 }
-/// Runs winget without a window: the code it ended with, and what it said.
-fn winget(args: &[&str]) -> Option<(i32, String)> {
+/// Where the program of a source is. Those that were just installed may not be in our own PATH yet.
+fn program(from: Source) -> Option<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").iter().flat_map(std::env::split_paths).collect();
+    dirs.extend(var("USERPROFILE").into_iter().flat_map(|h| [h.join(r".cargo\bin"), h.join(r"scoop\shims")]));
+    dirs.extend(var("ProgramData").map(|p| p.join(r"chocolatey\bin")));
+    dirs.retain(|d| d.is_absolute());
+    // What comes from the Store is a link that cannot be followed, so it is enough that it is there.
+    from.programs().iter().find_map(|f| dirs.iter().map(|d| d.join(f)).find(|p| p.symlink_metadata().is_ok()))
+}
+fn present(off: &[Source]) -> Vec<Source> {
+    Source::ALL.into_iter().filter(|s| !off.contains(s) && program(*s).is_some()).collect()
+}
+/// Nobody waits longer than that for an answer. Installing may take as long as it likes.
+const PATIENCE: Duration = Duration::from_secs(120);
+/// Runs one without a window: the code it ended with, what it said, and what it complained about.
+fn run(from: Source, args: &[String], package: &str, limit: Option<Duration>) -> Option<(i32, String, String)> {
+    use std::io::Read;
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
-    let mut c = Command::new("winget");
-    c.args(args).args(["--source", "winget", "--accept-source-agreements", "--disable-interactivity"]);
-    let out = c.stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0).output().ok()?;
-    Some((out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).into_owned()))
+    let mut c = Command::new(program(from)?);
+    // Some look around in the folder they are started in, and ours has nothing for them.
+    c.args(args).current_dir(data_dir()).env("SMOOTH_PACKAGE", package);
+    c.envs([("NO_COLOR", "1"), ("PYTHONUTF8", "1"), ("DOTNET_NOLOGO", "1"), ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("NPM_CONFIG_UPDATE_NOTIFIER", "false")]);
+    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    let mut child = c.spawn().ok()?;
+    fn all(mut r: impl Read + Send + 'static) -> Receiver<String> {
+        let (tx, rx) = channel();
+        thread("listen", move || {
+            let mut v = vec![];
+            let _ = r.read_to_end(&mut v);
+            let _ = tx.send(String::from_utf8_lossy(&v).into_owned());
+        });
+        rx
+    }
+    let (out, err) = (all(child.stdout.take()?), all(child.stderr.take()?));
+    let out = match limit {
+        Some(t) => out.recv_timeout(t),
+        None => out.recv().map_err(|e| e.into()),
+    };
+    let Ok(out) = out else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
+    let code = child.wait().ok()?.code().unwrap_or(-1);
+    Some((code, out, err.recv_timeout(Duration::from_secs(1)).unwrap_or_default()))
 }
-/// It answers with this when there is nothing to list.
-const NOTHING: i32 = 0x8A15_0014u32 as i32;
-fn answer(args: &[&str]) -> Option<String> {
-    winget(args).filter(|r| matches!(r.0, 0 | NOTHING)).map(|r| r.1)
+fn answer(from: Source, args: &[String], package: &str) -> Option<String> {
+    run(from, args, package, Some(PATIENCE)).filter(|r| packages::answered(from, r.0)).map(|r| r.1)
 }
-pub fn updates(link: &Link) {
+fn state(from: Source) -> Option<(Vec<Package>, Vec<Package>)> {
+    let out: Option<Vec<String>> = packages::questions(from).iter().map(|q| answer(from, q, "")).collect();
+    let (mut late, all) = packages::state(from, &out?)?;
+    for p in &all {
+        if let Some(q) = packages::newest(from, &p.id) {
+            late.extend(packages::outdated(p, &packages::found(from, &answer(from, &q, &p.id)?)));
+        }
+    }
+    Some((late, all))
+}
+/// Asks what is out of date: one source, or all that are there and not switched off. Each answers when it is ready.
+pub fn updates(link: &Link, off: Vec<Source>, only: Option<Source>) {
     let link = link.clone();
-    thread("winget", move || {
-        let both = || Some((winget::updates(&answer(&["upgrade"])?), winget::installed(&answer(&["list"])?)));
-        link.send(Msg::Winget(Winget::Updates(both())));
-    });
-}
-pub fn programs(link: &Link, query: String) {
-    let link = link.clone();
-    thread("winget", move || {
-        // With the sign for equals nothing that is typed can be taken for an option.
-        let found = answer(&["search", &format!("--query={query}"), "--count", "40"]).map(|t| winget::found(&t));
-        link.send(Msg::Winget(Winget::Found(query, found)));
-    });
-}
-/// Installs or updates one after the other, as Windows does not do two at a time anyway.
-pub fn install(link: &Link, list: Vec<(String, String, bool)>) {
-    static TURN: Mutex<()> = Mutex::new(());
-    let link = link.clone();
-    thread("winget", move || {
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        for (id, name, update) in list {
-            let send = |s| link.send(Msg::Winget(Winget::Step(id.clone(), name.clone(), s)));
-            send(Step::Running);
-            let args = [if update { "upgrade" } else { "install" }, "--id", &id, "--exact", "--silent", "--accept-package-agreements"];
-            send(winget(&args).map_or_else(|| Step::Failed(tr("winget does not answer").into()), |(code, out)| winget::outcome(code, &out)));
+    thread("packages", move || {
+        let list = match only {
+            Some(s) => vec![s],
+            None => present(&off),
+        };
+        link.send(Msg::Packages(News::Asking(list.clone(), only.is_none())));
+        for from in list {
+            let link = link.clone();
+            thread("packages", move || link.send(Msg::Packages(News::State(from, state(from)))));
         }
     });
+}
+pub fn packages(link: &Link, off: Vec<Source>, query: String) {
+    let link = link.clone();
+    thread("packages", move || {
+        let list: Vec<_> = present(&off).into_iter().filter(|s| packages::askable(*s, &query)).collect();
+        link.send(Msg::Packages(News::Searching(query.clone(), list.clone())));
+        for from in list {
+            let (link, query) = (link.clone(), query.clone());
+            thread("packages", move || {
+                let found = answer(from, &packages::search(from, &query), &query).map(|t| packages::found(from, &t));
+                link.send(Msg::Packages(News::Found(query, from, found)));
+            });
+        }
+    });
+}
+/// Whether this has to be done by an administrator. winget asks for that itself, and the others put things into folders of
+/// the user. Chocolatey has one for everybody, unless somebody has put it elsewhere.
+fn for_admins(from: Source) -> bool {
+    let everybody = std::env::var("ProgramData").unwrap_or_default().to_lowercase();
+    from == Source::Choco && !everybody.is_empty() && program(from).is_some_and(|p| p.to_string_lossy().to_lowercase().starts_with(&everybody))
+}
+fn carry_out(what: Do, p: &Package) -> Step {
+    let args = packages::command(what, p);
+    if for_admins(p.from) {
+        // These are plain words, see `Source::sound`.
+        let code = program(p.from).and_then(|exe| util::run_as_admin(&exe, &args.join(" ")));
+        return code.map_or_else(|| Step::Failed(tr("Windows did not allow it").into()), |c| packages::outcome(p.from, c, ""));
+    }
+    match run(p.from, &args, &p.id, None) {
+        Some((code, out, err)) => packages::outcome(p.from, code, &if p.from == Source::Winget { out } else { out + "\n" + &err }),
+        None => Step::Failed(tr("{} does not answer").replace("{}", p.from.name())),
+    }
+}
+/// One after the other in every source. Those that run installers of Windows also wait for each other, as it does not do
+/// two at a time anyway.
+pub fn change(link: &Link, what: Do, list: Vec<Package>) {
+    static TURNS: [Mutex<()>; Source::ALL.len()] = [const { Mutex::new(()) }; Source::ALL.len()];
+    for from in Source::ALL {
+        let mine: Vec<_> = list.iter().filter(|p| p.from == from && from.sound(&p.id)).cloned().collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let link = link.clone();
+        thread("packages", move || {
+            let turn = if from == Source::Choco { Source::Winget } else { from };
+            for p in mine {
+                let _turn = TURNS[turn as usize].lock().unwrap_or_else(|e| e.into_inner());
+                link.send(Msg::Packages(News::Step(what, p.clone(), Step::Running)));
+                let end = carry_out(what, &p);
+                link.send(Msg::Packages(News::Step(what, p, end)));
+            }
+        });
+    }
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
@@ -643,13 +733,55 @@ mod tests {
         let app = rx.recv().unwrap().into_iter().find(|a| a.id == "Microsoft.VisualStudioCode").expect("no such app");
         println!("{}", app.target);
         assert!(std::path::Path::new(&app.target).is_file());
-        for args in
-            [&["upgrade"][..], &["upgrade", "--include-unknown"], &["list"], &["search", "--query=visual studio", "--count", "40"], &["search", "--query=--help"], &["search", "--query=zzzzqqqq"]]
-        {
-            let t = Instant::now();
-            let (code, out) = winget(args).expect("winget is missing");
-            println!("{args:?}: 0x{code:08X} in {:?}, cut {}, updates {:?}, rows {}", t.elapsed(), out.contains('…'), winget::updates(&out), winget::found(&out).len());
-            assert!(answer(args).is_some());
+    }
+    /// Installs and removes something small, in a folder that npm is told to use instead of the real one, and asks the others
+    /// for what does not exist. Set `NPM_CONFIG_PREFIX` to that folder.
+    #[test]
+    #[ignore]
+    fn installs_and_removes() {
+        assert!(std::env::var_os("NPM_CONFIG_PREFIX").is_some(), "this would change the real one");
+        let p = |from, id: &str, version: &str| Package { from, name: id.into(), id: id.into(), version: version.into(), newer: String::new() };
+        let small = p(Source::Npm, "semver", "");
+        assert_eq!(carry_out(Do::Install, &small), Step::Done);
+        assert!(state(Source::Npm).unwrap().1.iter().any(|p| p.id == "semver"));
+        assert_eq!(carry_out(Do::Update, &small), Step::Done);
+        assert_eq!(carry_out(Do::Remove, &small), Step::Done);
+        assert!(!state(Source::Npm).unwrap().1.iter().any(|p| p.id == "semver"));
+        std::thread::scope(|s| {
+            for from in [Source::Winget, Source::PowerShell, Source::Npm, Source::Pip, Source::Dotnet, Source::Cargo] {
+                s.spawn(move || {
+                    let end = carry_out(Do::Install, &p(from, "smooth-no-such-thing-4711", ""));
+                    println!("{}: {end:?}", from.name());
+                    assert!(matches!(end, Step::Failed(_)));
+                });
+            }
+        });
+    }
+    /// Only looks: `cargo test -p smooth-shell -- --ignored --nocapture package_managers`.
+    #[test]
+    #[ignore]
+    fn package_managers() {
+        let _ = std::fs::create_dir_all(data_dir());
+        let (link, rx) = Link::new(0);
+        let t = Instant::now();
+        updates(&link, vec![], None);
+        packages(&link, vec![], "typescript".into());
+        packages(&link, vec![], "pester".into());
+        drop(link);
+        let mut asked = vec![];
+        for m in rx {
+            let Msg::Packages(m) = m else { unreachable!() };
+            match m {
+                News::Asking(v, _) => asked = v,
+                News::State(s, r) => {
+                    let (late, all) = r.unwrap_or_else(|| panic!("{} gave no answer", s.name()));
+                    println!("{:?} {}: {} installed, out of date {:?}", t.elapsed(), s.name(), all.len(), late.iter().map(|p| (&p.id, &p.version, &p.newer)).collect::<Vec<_>>());
+                    println!("    {:?}", all.iter().take(4).collect::<Vec<_>>());
+                }
+                News::Found(q, s, v) => println!("{:?} {q} in {}: {:?}", t.elapsed(), s.name(), v.map(|v| (v.len(), v.into_iter().next()))),
+                News::Searching(..) | News::Step(..) => {}
+            }
         }
+        assert!(asked.contains(&Source::Winget));
     }
 }

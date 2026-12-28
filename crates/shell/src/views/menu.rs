@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_core::i18n::tr;
+use smooth_core::packages::Do;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
 use smooth_core::stash::StashKind;
@@ -143,6 +144,35 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 rows.push(bad(g::STOP, tr("End task"), Act::EndProcess(*pid)));
             }
             rows
+        }
+        Menu::Package(p) => {
+            let mut v = vec![];
+            let there = Programs::same(&st.programs.installed, p).or_else(|| Programs::same(&st.programs.updates, p));
+            match super::programs::choice(st, p) {
+                Some((Do::Update, u)) => {
+                    let key = u.key();
+                    let ignored = st.cfg.packages.ignored.contains(&key);
+                    v.push(i(g::DOWNLOAD, tr("Update"), Act::Packages(Do::Update, vec![u])));
+                    let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| {
+                        c.packages.ignored.retain(|k| *k != key);
+                        if !ignored {
+                            c.packages.ignored.push(key.clone());
+                        }
+                    }));
+                    v.push(if ignored { i(g::BELL, tr("Show updates again"), act) } else { i(g::HIDE, tr("Ignore updates"), act) });
+                }
+                Some((what, x)) => v.push(i(g::DOWNLOAD, tr("Install"), Act::Packages(what, vec![x]))),
+                None => {}
+            }
+            v.push(i(g::COPY, tr("Copy the name"), Act::Copy(p.id.clone())));
+            if let Some(x) = there {
+                v.extend([None, bad(g::DELETE, tr("Uninstall…"), Act::Open(What::Menu(Menu::Unpack(x.clone()))))]);
+            }
+            v
+        }
+        Menu::Unpack(p) => {
+            let first = Item { glyph: QUESTION, label: tr("Uninstall {}?").replace("{}", &p.name), act: Act::None, bad: false };
+            vec![Some(first), None, bad(g::DELETE, tr("Uninstall"), Act::Packages(Do::Remove, vec![p.clone()])), i(g::CLOSE, tr("Cancel"), Act::None)]
         }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };

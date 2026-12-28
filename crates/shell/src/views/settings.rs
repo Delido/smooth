@@ -6,6 +6,7 @@ use crate::ui::*;
 use smooth_core::config::*;
 use smooth_core::date::{minutes, Date};
 use smooth_core::i18n::{plural, tr};
+use smooth_core::packages::Source;
 use smooth_core::release::Version;
 use smooth_core::usage::seats;
 use smooth_core::{rect, Rect};
@@ -28,6 +29,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Packages => (g::PACKAGE, tr("Programs")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -493,6 +495,34 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
         }
+        Page::Packages => {
+            l.section(tr("Where programs come from"));
+            let p = &st.programs;
+            for s in Source::ALL {
+                let on = !cfg.packages.off.contains(&s);
+                let sub = if on && p.silent.contains(&s) {
+                    tr("{} does not answer").replace("{}", s.name())
+                } else if on && p.looked.is_some() && !p.sources.contains(&s) && !p.asking() {
+                    tr("Not on this computer").into()
+                } else if s == Source::Pip {
+                    tr("Has no search, so type the exact name").into()
+                } else {
+                    String::new()
+                };
+                let act = Act::Set(Rc::new(move |c| if on { c.packages.off.push(s) } else { c.packages.off.retain(|x| *x != s) }));
+                l.switch(s.name(), &sub, on, act);
+            }
+            l.note(tr(ASKED));
+            l.button(tr("Update programs"), "", tr("Open"), Act::Open(What::Programs));
+            if !cfg.packages.ignored.is_empty() {
+                l.section(tr("Ignored updates"));
+            }
+            for k in &cfg.packages.ignored {
+                let (from, id) = k.split_once(':').unwrap_or(("", k));
+                let k = k.clone();
+                l.button(id, from, tr("Remove"), Act::Set(Rc::new(move |c| c.packages.ignored.retain(|x| *x != k))));
+            }
+        }
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
@@ -500,7 +530,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
-            l.note(tr("The list of programs asks winget, and winget its own source, when you open it or search in it, and every three hours while its island is on the bar."));
+            l.note(tr(ASKED));
             l.note(tr("While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted."));
             for k in st.share.known.iter().filter(|k| k.trusted) {
                 l.button(&k.name, tr("Accepted without asking"), tr("Forget"), Act::Hand(Hand::Forget(k.key.clone())));
@@ -526,6 +556,8 @@ fn rows(l: &mut List, p: Page) {
         }
     }
 }
+
+const ASKED: &str = "The list of programs asks the sources that are switched on, such as winget, npm or the PowerShell Gallery, when you open it or search in it, and every three hours while its island is on the bar.";
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;

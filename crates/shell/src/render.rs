@@ -12,13 +12,13 @@ use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::Event;
+use smooth_core::packages::{Package, Source, Step};
 use smooth_core::release::{Note, Release, Version};
 use smooth_core::removal::{Entry, Remove};
 use smooth_core::stash::{Picture, Sort, StashKind};
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::{Plan, Window};
-use smooth_core::winget::{Package, Step};
 use smooth_core::{rect, Rect};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
@@ -215,11 +215,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.folders = smooth_core::folders::read(&format!(r#"{{"entries":[{},{},{}]}}"#, one("Projects/smooth"), one("Projects/website"), one("Old/website")));
             What::Menu(Menu::App("Notes".into()))
         }
-        "programs" | "programs-search" | "programs-empty" | "programs-trouble" | "programs-bar" => {
-            let p = |name: &str, id: &str, version: &str, newer: &str| Package { name: name.into(), id: id.into(), version: version.into(), newer: newer.into() };
+        "programs" | "programs-search" | "programs-installed" | "programs-menu" | "programs-empty" | "programs-trouble" | "programs-bar" => {
+            let of = |from, name: &str, id: &str, version: &str, newer: &str| Package { from, name: name.into(), id: id.into(), version: version.into(), newer: newer.into() };
+            let p = |name: &str, id: &str, version: &str, newer: &str| of(Source::Winget, name, id, version, newer);
             let all = &mut st.programs;
+            (all.sources, all.looked) = (vec![Source::Winget, Source::PowerShell, Source::Npm, Source::Pip, Source::Dotnet], Some(std::time::Instant::now()));
             match name {
-                "programs" | "programs-bar" => {
+                "programs" | "programs-bar" | "programs-installed" | "programs-menu" => {
                     all.updates = vec![
                         p("Git", "Git.Git", "2.56.1", "2.57.0"),
                         p("Microsoft Edge", "Microsoft.Edge", "142.0.1", "143.0.2"),
@@ -227,20 +229,33 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                         p("7-Zip 26.06 (x64)", "7zip.7zip", "26.06", "26.07"),
                         p("Blender", "BlenderFoundation.Blender", "5.3.1", "5.3.2"),
                         p("GIMP", "GIMP.GIMP.3", "3.2.8", "3.2.10"),
+                        of(Source::PowerShell, "Pester", "Pester", "6.2.0", "6.3.0"),
+                        of(Source::Npm, "typescript", "typescript", "7.1.1", "7.1.2"),
+                        of(Source::Pip, "numpy", "numpy", "2.5.5", "2.6.0"),
                     ];
+                    all.installed = all.updates.iter().map(|p| Package { newer: String::new(), ..p.clone() }).chain([of(Source::Dotnet, "dotnet-ef", "dotnet-ef", "11.0.1", "")]).collect();
+                    all.looking.insert(Source::Choco);
+                    if name == "programs-installed" {
+                        all.shelf = Shelf::Installed;
+                    }
                     let steps = [("Git.Git", Step::Running), ("Microsoft.Edge", Step::Waiting), ("Some.Paint", Step::Failed("The installer was cancelled.".into())), ("7zip.7zip", Step::Restart)];
-                    all.steps = steps.into_iter().map(|(id, s)| (id.to_string(), s)).collect();
+                    all.steps = steps.into_iter().map(|(id, s)| (p("", id, "", "").key(), s)).collect();
+                    if name == "programs-menu" {
+                        return Some(vec![What::Menu(Menu::Package(p("GIMP", "GIMP.GIMP.3", "3.2.8", "3.2.10")))]);
+                    }
                 }
                 "programs-search" => {
                     all.query = "visual".into();
-                    all.found = Some(vec![
+                    (all.shelf, all.searching) = (Shelf::New, Some([Source::PowerShell].into()));
+                    all.found = vec![
                         p("Microsoft Visual Studio Code", "Microsoft.VisualStudioCode", "1.151.1", ""),
                         p("Microsoft Visual Studio Code Insiders", "Microsoft.VisualStudioCode.Insiders", "1.149.0", ""),
-                    ]);
-                    all.installed.insert("Microsoft.VisualStudioCode".into());
+                        of(Source::Npm, "visual-regression", "visual-regression", "4.2.0", ""),
+                    ];
+                    all.installed.push(p("Microsoft Visual Studio Code", "Microsoft.VisualStudioCode", "1.151.1", ""));
                     st.drafts.insert(Field::Programs, TextBox::new("visual"));
                 }
-                "programs-trouble" => all.trouble = true,
+                "programs-trouble" => _ = all.silent.insert(Source::Winget),
                 _ => {}
             }
             if name == "programs-bar" {

@@ -64,8 +64,8 @@ pub enum Tick {
     Switcher,
     Apps,
     Files,
-    /// Look in winget for what is typed there.
-    Winget,
+    /// Look in the package managers for what is typed there.
+    Packages,
     /// Are there updates for programs?
     Programs,
     /// Who else is in the network?
@@ -650,7 +650,7 @@ impl App {
                     jobs::files(&self.link, q);
                 }
             }
-            Tick::Winget => self.search_programs(),
+            Tick::Packages => self.search_programs(),
             Tick::Programs => self.watch_programs(),
             Tick::Share => self.look_for_peers(),
             Tick::Towns => {
@@ -1094,7 +1094,7 @@ impl App {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
             }
-            Msg::Winget(m) => self.winget(m),
+            Msg::Packages(m) => self.packages(m),
             Msg::Share(e) => self.shared(e),
             Msg::Chosen(key, files) => {
                 let m = self.st.monitor;
@@ -2212,6 +2212,7 @@ impl App {
         if share(&now) != share(&was) || share(&now) && now.general.name != was.general.name {
             self.door();
         }
+        self.sources_changed(&was);
         let updates = |c: &Config| c.bar.order.contains(&Island::Programs);
         if updates(&now) && !updates(&was) {
             self.later(Tick::Programs, 0);

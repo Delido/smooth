@@ -85,11 +85,17 @@ impl App {
             Act::FindProgram(name) => {
                 self.open(What::Programs, Some(at.monitor), None);
                 self.st.drafts.insert(Field::Programs, TextBox::new(&name));
-                self.after(Tick::Winget, 0);
+                self.programs_typed();
+                self.after(Tick::Packages, 0);
             }
-            Act::LookForPrograms => self.look_for_programs(),
+            Act::LookForPrograms => self.look_for_programs(None),
             Act::Hand(h) => self.hand(h, at.monitor),
-            Act::Winget(list) => self.install(list),
+            Act::Packages(what, list) => self.change_programs(what, list),
+            Act::Shelf(s) => self.shelf(s),
+            Act::From(s) => {
+                self.st.programs.only = s;
+                self.dirty |= topic::PROGRAMS;
+            }
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {
@@ -556,7 +562,7 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
-            Field::Programs => self.after(Tick::Winget, 0),
+            Field::Programs => self.after(Tick::Packages, 0),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

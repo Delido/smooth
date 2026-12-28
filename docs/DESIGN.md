@@ -208,6 +208,10 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+Nobody can read the icons that are already there. Programs send them again when they hear of a new taskbar, some only seconds later, and if Explorer's window
+is in front at that moment, they are lost to us. So everybody is asked a second time once ours has stayed in front for a moment, and again when Explorer was in
+front later on, but at most every ten minutes.
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
@@ -239,13 +243,21 @@ Packages are removed by Windows directly, games by Steam, and the rest by their 
 names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
 process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 
-## Programs from winget
+## Programs from package managers
+
+`core/packages.rs` knows for every source what to ask, what the answer means and what installs, updates or removes something. `shell/jobs.rs` runs it, and
+`shell/programs.rs` decides when: when the list opens, and every three hours while its island is on the bar, but not during a game. What was said counts for
+half an hour. All sources are asked at the same time and each answers when it is ready, so a slow one holds up nobody. Answers go to the end of the list,
+or to where that source was before: nothing may move away from under the pointer.
 
 winget prints tables for people, in the language of Windows, and has no other output for `upgrade`, `search` and `list`. `core/winget.rs` reads them by
-where the columns are, never by words. It is asked when the list opens, and every three hours while
-its island is on the bar, but not during a game. What it said counts for half an hour. Things are installed
-one after the other, without questions (`--silent`, and the licences of packages count as accepted); Windows itself still asks for administrator rights.
-Only the source `winget` is used, because the Store updates its apps by itself. What has no known version is not offered.
+where the columns are, never by words; the tables of .NET are like that too. Only its source `winget` is used, because the Store updates its apps by itself.
+What has no known version is not offered. .NET and cargo do not say what is out of date, so the newest version of each tool is looked up. pip only lists what
+nothing else depends on: updating the rest by itself breaks what needs it.
+
+Ids become part of a command, so `Source::sound` lets only plain ones through. PowerShell gets them in a variable of the environment and never in its script.
+Things are installed one after the other in each source, without questions (licences count as accepted). Windows itself still asks for administrator rights;
+Chocolatey needs them for its folder in `ProgramData`, and only it is started with them.
 
 ## Files for other computers
 

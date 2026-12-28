@@ -3,6 +3,20 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.0
+
+### New
+
+- The list of programs now knows more than winget: PowerShell modules, Chocolatey, Scoop, npm, pip, .NET tools and cargo. Only what is on your computer
+  is asked, and each source can be switched off under Settings → Programs.
+- It shows what is installed, too, and can uninstall it. Smooth asks before it does.
+- A search looks in all sources at once. What is found first is shown first, and a click on a source shows only what comes from there.
+- Updates you do not want can be ignored: right click, or the three dots at the end of the row.
+
+### Better
+
+- Icons of programs that were already running, such as Steam, no longer stay away from the bar when Smooth starts.
+
 ## 0.8.1
 
 ### New

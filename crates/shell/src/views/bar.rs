@@ -103,7 +103,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
-        Island::Programs => match st.programs.open().count() {
+        Island::Programs => match st.open_updates().count() {
             _ if st.programs.busy() => format!("{}: {}", tr("Updates"), tr("Working…")),
             0 if st.programs.looked.is_none() => tr("Updates").into(),
             0 => tr("Everything is up to date").into(),
@@ -295,7 +295,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Programs => {
             // Quiet while there is nothing to do.
-            let (n, busy) = (st.programs.open().count(), st.programs.busy());
+            let (n, busy) = (st.open_updates().count(), st.programs.busy());
             let col = if busy {
                 c.accent
             } else if n > 0 {

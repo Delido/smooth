@@ -1,32 +1,7 @@
 //! What winget, the package manager of Windows, prints. It has no output for programs, only tables for people, in the
 //! language of Windows. So nothing here depends on words, only on where the columns are.
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Package {
-    pub name: String,
-    pub id: String,
-    /// The one that is installed, or in a search the one there is.
-    pub version: String,
-    /// The one it can be updated to; empty in a search.
-    pub newer: String,
-}
-
-/// Where a package is on its way.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Step {
-    /// Others come first: Windows installs one thing at a time.
-    Waiting,
-    Running,
-    Done,
-    /// In place, but only complete after a restart of Windows.
-    Restart,
-    Failed(String),
-}
-impl Step {
-    pub fn busy(&self) -> bool {
-        matches!(self, Step::Waiting | Step::Running)
-    }
-}
+use crate::packages::{Package, Source};
 
 /// How many cells of a terminal a letter takes: winget lines up its columns by these.
 fn cells(c: char) -> usize {
@@ -45,7 +20,7 @@ fn blank(l: &[Option<char>], i: usize) -> bool {
 }
 
 /// Every row of every table in there, cut into its columns.
-fn rows(out: &str) -> Vec<Vec<String>> {
+pub(crate) fn rows(out: &str) -> Vec<Vec<String>> {
     // What moves while winget is working is drawn over itself, with a carriage return in between.
     let lines: Vec<_> = out.lines().map(|l| spread(l.trim_end().rsplit('\r').next().unwrap_or(""))).collect();
     let rule = |l: &[Option<char>]| l.len() > 8 && l.iter().all(|c| *c == Some('-'));
@@ -84,7 +59,7 @@ fn packages(out: &str, newer: bool) -> Vec<Package> {
     let mut v: Vec<Package> = vec![];
     for mut r in rows(out).into_iter().filter(|r| r.len() >= if newer { 4 } else { 3 }) {
         let mut take = |i: usize| std::mem::take(&mut r[i]);
-        let p = Package { name: take(0), id: take(1), version: take(2), newer: if newer { take(3) } else { String::new() } };
+        let p = Package { from: Source::Winget, name: take(0), id: take(1), version: take(2), newer: if newer { take(3) } else { String::new() } };
         if !p.name.is_empty() && sound(&p.id) && !p.version.is_empty() && (!newer || !p.newer.is_empty()) && !v.iter().any(|x| x.id == p.id) {
             v.push(p);
         }
@@ -96,28 +71,9 @@ fn packages(out: &str, newer: bool) -> Vec<Package> {
 pub fn updates(out: &str) -> Vec<Package> {
     packages(out, true)
 }
-/// The answer of `winget search`.
+/// The answer of `winget search`, and of `winget list`.
 pub fn found(out: &str) -> Vec<Package> {
     packages(out, false)
-}
-/// The ids in the answer of `winget list`.
-pub fn installed(out: &str) -> Vec<String> {
-    packages(out, false).into_iter().map(|p| p.id).collect()
-}
-
-/// What came of installing something: the code winget ended with, and what it said.
-pub fn outcome(code: i32, out: &str) -> Step {
-    match code as u32 {
-        0 => Step::Done,
-        // It wants a restart to finish, or has already begun one.
-        0x8A15_0109 | 0x8A15_010B => Step::Restart,
-        n => {
-            // The last thing it says is the reason. Bars and turning lines have no words in them.
-            let words = |l: &&str| l.chars().filter(|c| c.is_alphabetic()).count() > 5;
-            let last = out.split(['\r', '\n']).map(str::trim).rfind(words);
-            Step::Failed(last.map_or_else(|| format!("winget 0x{n:08X}"), |l| l.chars().take(200).collect()))
-        }
-    }
 }
 
 #[cfg(test)]
@@ -131,7 +87,7 @@ OpenAL CreativeTechnology.OpenAL Unknown 1.1       winget\r
 1 Aktualisierungen verfügbar.\r
 ";
     fn p(name: &str, id: &str, version: &str, newer: &str) -> Package {
-        Package { name: name.into(), id: id.into(), version: version.into(), newer: newer.into() }
+        Package { from: Source::Winget, name: name.into(), id: id.into(), version: version.into(), newer: newer.into() }
     }
 
     #[test]
@@ -181,12 +137,5 @@ Microsoft Visual Studio Code Insiders CLI                          Microsoft.Vis
         for bad in ["", "--all", "a b", "a\"b", "MSIX\\x", "Micro…"] {
             assert!(!sound(bad), "{bad}");
         }
-    }
-    #[test]
-    fn how_it_ended() {
-        assert_eq!(outcome(0, "whatever"), Step::Done);
-        assert_eq!(outcome(0x8A150109u32 as i32, ""), Step::Restart);
-        assert_eq!(outcome(1, "Download\r  ██▒▒ 1 MB\r\nDer Vorgang wurde abgebrochen.\r\n  - \r\n"), Step::Failed("Der Vorgang wurde abgebrochen.".into()));
-        assert_eq!(outcome(0x8A15002Bu32 as i32, " ██ "), Step::Failed("winget 0x8A15002B".into()));
     }
 }

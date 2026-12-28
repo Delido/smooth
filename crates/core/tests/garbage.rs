@@ -161,8 +161,12 @@ fn text_fields() {
 fn other_programs() {
     let tables = "Name  장치 ID   Version Available Source\n----------------------------------------\nGit   Git.Git   2.1     2.2       winget\n1 upgrades available.\n\nName    Id        Version Available Source\n------------------------------------------\n메모장  Discord.D 1.0     1.1       winget\n";
     feed(&[tables], |t| {
-        drop((winget::updates(t), winget::found(t), winget::outcome(1, t)));
+        drop((winget::updates(t), winget::found(t), packages::outcome(packages::Source::Npm, 1, t)));
         assert!(winget::updates(t).iter().all(|p| winget::sound(&p.id)));
+        for from in packages::Source::ALL {
+            assert!(packages::found(from, t).iter().all(|p| from.sound(&p.id)));
+            drop(packages::state(from, &[t.into(), t.into(), t.into()]));
+        }
     });
     feed(&[r#"{"entries":[{"folderUri":"file:///c%3A/schlie%C3%9Ffach"},{"workspace":{"configPath":"file:///d%3A/a.code-workspace"}},{"folderUri":"file://nas/b"}]}"#], |t| {
         drop(folders::labels(&folders::read(t)))

@@ -9,7 +9,7 @@ Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick set
 written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
 
 > **This is a fork** of [fursonek/smooth](https://github.com/fursonek/smooth), changed since December 2026. It adds updating and installing
-> programs with winget, the last folders of Visual Studio Code in its menu, and the colours of [Aurora](https://github.com/Delido/app-themes).
+> programs with winget and other package managers, the last folders of Visual Studio Code in its menu, and the colours of [Aurora](https://github.com/Delido/app-themes).
 > The links to downloads and Discord on this page lead to the original.
 
 > **State: 0.6, early.** It runs, and it is careful with your taskbar, but it is young, so expect

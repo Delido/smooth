@@ -163,7 +163,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let e = st.cfg.search.engine;
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
     if q.chars().count() >= 2 {
-        v.push(hit(q, tr("Search programs to install"), IconRef::Glyph(g::DOWNLOAD), "winget", Act::FindProgram(q.into()), 39));
+        v.push(hit(q, tr("Search programs to install"), IconRef::Glyph(g::DOWNLOAD), "", Act::FindProgram(q.into()), 39));
     }
     sort(&mut v);
     v

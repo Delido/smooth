@@ -1,6 +1,7 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
 use crate::feeds::Town;
+use crate::packages::Source;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -178,6 +179,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub packages: Packages,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -434,6 +436,16 @@ impl Default for Games {
         Self { step_aside: true, exes: vec![] }
     }
 }
+/// Programs from package managers.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Packages {
+    /// These are not asked.
+    pub off: Vec<Source>,
+    /// Updates nobody wants to hear about, by `Package::key`.
+    pub ignored: Vec<String>,
+}
+
 impl Default for Feeds {
     fn default() -> Self {
         Self { github: String::new(), calendars: vec![], clipboard: true }
@@ -485,6 +497,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            packages: section(&t, "packages"),
         };
         c.repair();
         c
@@ -534,6 +547,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sources_that_are_off() {
+        let mut c = Config::default();
+        c.packages.off = vec![Source::Npm, Source::PowerShell];
+        c.packages.ignored = vec!["winget:git.git".into()];
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()).packages, c.packages);
+        let newer = Config::parse("[packages]\noff = [\"unheard-of\"]\nignored = [\"a\"]");
+        assert_eq!(newer.packages, Packages { off: vec![], ignored: vec!["a".into()] });
+    }
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");
