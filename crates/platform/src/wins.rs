@@ -198,6 +198,22 @@ pub fn pid(h: HWND) -> u32 {
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
     p
 }
+/// Where a window is: left, top, width and height. Only for those that stand freely on the desktop.
+pub fn place(h: isize) -> Option<(i32, i32, i32, i32)> {
+    let (w, mut r) = (hwnd(h), RECT::default());
+    unsafe {
+        if !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() || IsZoomed(w).as_bool() {
+            return None;
+        }
+        GetWindowRect(w, &mut r).ok()?;
+    }
+    Some((r.left, r.top, r.right - r.left, r.bottom - r.top))
+}
+pub fn put(h: isize, x: i32, y: i32) {
+    unsafe {
+        let _ = SetWindowPos(hwnd(h), None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+    }
+}
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }

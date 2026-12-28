@@ -38,6 +38,11 @@ pub fn explorer_bars() -> Vec<HWND> {
     out
 }
 
+/// The one with the notification area, or 0 while Explorer is not running. A new one has another number.
+pub fn main_bar() -> isize {
+    explorer_bars().first().map_or(0, |h| crate::util::id(*h))
+}
+
 // Commands of Explorer's taskbar. Microsoft does not document the numbers. The official ways look for the first taskbar and may find
 // ours, or end in a message that no program can open this.
 const RUN: usize = 401;

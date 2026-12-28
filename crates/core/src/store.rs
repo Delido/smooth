@@ -57,6 +57,37 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Where the windows were when the program ended. Without the bar the desktop has another height for a moment, and some
+/// programs move their windows because of that.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Places {
+    pub at: i64,
+    pub list: Vec<Place>,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Place {
+    pub hwnd: isize,
+    pub pid: u32,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+impl Places {
+    /// Longer ago than this it was no restart.
+    const FRESH: i64 = 60;
+    /// Those that have slid up or down since. What went anywhere else was moved by somebody, and stays there.
+    pub fn slid(&self, now: i64, place: impl Fn(isize) -> Option<Place>) -> Vec<Place> {
+        if !(0..=Self::FRESH).contains(&(now - self.at)) {
+            return vec![];
+        }
+        let moved = |p: &&Place| place(p.hwnd).is_some_and(|n| n.y != p.y && Place { y: p.y, ..n } == **p);
+        self.list.iter().filter(moved).copied().collect()
+    }
+}
+
 /// A timer that outlives a restart of the program.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -126,6 +157,22 @@ pub fn forget(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_windows_that_slid_go_back() {
+        let p = |hwnd, x, y, h| Place { hwnd, pid: 7, x, y, w: 100, h };
+        let was = Places { at: 1000, list: (1..=6).map(|n| p(n, 10, -200, 50)).collect() };
+        let now = |h| match h {
+            1 => Some(p(1, 10, 0, 50)),
+            2 => Some(p(2, 11, 0, 50)),
+            3 => Some(p(3, 10, 0, 60)),
+            4 => Some(p(4, 10, -200, 50)),
+            // Its number belongs to another program by now.
+            5 => Some(Place { pid: 8, ..p(5, 10, 0, 50) }),
+            _ => None,
+        };
+        assert_eq!(was.slid(1010, now), [p(1, 10, -200, 50)]);
+        assert!(was.slid(1061, now).is_empty() && was.slid(999, now).is_empty());
+    }
     #[test]
     fn a_timer_goes_on() {
         let t = KeptTimer { total: 600, left: 90_000, at: 1000, paused: false, focus: true };

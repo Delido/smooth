@@ -84,6 +84,8 @@ pub enum Tick {
     Save,
     Restyle,
     Display,
+    /// Windows that slid away while there was no bar go back.
+    Places,
     Trim,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
@@ -235,6 +237,8 @@ pub struct App {
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
+    /// The taskbar of Explorer we have dealt with.
+    explorer: isize,
     /// How long to wait before each further look at them, the next one last.
     apps_again: Vec<u64>,
     /// About updates, from one run to the next.
@@ -246,6 +250,11 @@ pub struct App {
 
 pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
+}
+
+fn place(h: isize) -> Option<store::Place> {
+    let (x, y, w, h_) = wins::place(h)?;
+    Some(store::Place { hwnd: h, pid: wins::pid(util::hwnd(h)), x, y, w, h: h_ })
 }
 
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
@@ -325,6 +334,7 @@ impl App {
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
+            explorer: 0,
             starting: vec![],
             switch_all: vec![],
             pasting: None,
@@ -351,7 +361,12 @@ impl App {
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
+        a.explorer = taskbar::main_bar();
         a.take_over();
+        if !run.trial {
+            // By then the desktop has its height again, and everybody has done what they do about it.
+            a.after(Tick::Places, 3000);
+        }
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -623,6 +638,7 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Places => self.put_back(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -806,6 +822,18 @@ impl App {
                 }
             }
             Ev::Explorer => {
+                // We say this ourselves to get the tray icons. If the taskbar is still the same, giving up the strips would
+                // only make the desktop jump, and other programs' windows with it.
+                let bar = taskbar::main_bar();
+                if bar != 0 && bar == std::mem::replace(&mut self.explorer, bar) {
+                    if !self.run.trial {
+                        taskbar::cover();
+                    }
+                    for s in &mut self.screens {
+                        s.check_strip(&self.st);
+                    }
+                    return;
+                }
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
                     taskbar::cover_again();
@@ -2112,6 +2140,14 @@ impl App {
             self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
+    fn put_back(&mut self) {
+        let f = file("places.json");
+        let was: store::Places = store::load(&f);
+        let _ = std::fs::remove_file(&f);
+        for p in was.slid(util::now(), place) {
+            wins::put(p.hwnd, p.x, p.y);
+        }
+    }
     /// A timer goes on in the next copy.
     fn keep_timer(&self) {
         if let Some(t) = &self.st.timer {
@@ -2258,6 +2294,9 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        if !self.run.trial {
+            let _ = store::save(&file("places.json"), &store::Places { at: util::now(), list: self.st.wins.iter().filter_map(|w| place(w.hwnd)).collect() });
+        }
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));

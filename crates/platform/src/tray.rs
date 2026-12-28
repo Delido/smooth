@@ -285,6 +285,10 @@ struct Host {
     post: Post<Event>,
     restart: Restart,
     again: Again,
+    /// Explorer was in front since the last turn of the slow timer.
+    pushed: bool,
+    /// How many turns of the fast timer are left.
+    quick: u32,
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -429,6 +433,21 @@ unsafe fn lend_tasks(h: HWND) -> isize {
 }
 
 const RAISE: usize = 1;
+/// While programs answer, some of them only after seconds, Explorer may not stay in front for long.
+const QUICK: usize = 2;
+const QUICK_EVERY: u32 = 100;
+const QUICK_TURNS: u32 = 100;
+
+/// Whoever is in front gets the icons, and Explorer raises its own window now and then. Tells whether it had.
+unsafe fn to_front(h: HWND) -> bool {
+    unsafe {
+        let pushed = FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f != h);
+        if pushed {
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+        pushed
+    }
+}
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
@@ -469,21 +488,31 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 ok
             }
+            WM_TIMER if w.0 == QUICK => {
+                let pushed = to_front(h);
+                let done = HOST.with_borrow_mut(|host| {
+                    host.as_mut().is_none_or(|host| {
+                        host.pushed |= pushed;
+                        host.quick = host.quick.saturating_sub(1);
+                        host.quick == 0
+                    })
+                });
+                if done {
+                    let _ = KillTimer(Some(h), QUICK);
+                }
+                LRESULT(0)
+            }
             WM_TIMER => {
                 let bar = lend_tasks(h);
-                // Explorer raises its own window now and then; whoever is in front gets the icons.
-                let mut first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
-                let pushed = first.is_some_and(|f| f != h);
-                if pushed {
-                    let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                    first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
-                }
+                let now = to_front(h);
+                let first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 let (mut ask, mut all) = (vec![], false);
                 let dead = HOST.with_borrow_mut(|host| {
                     let host = host.as_mut()?;
                     let n = host.icons.len();
                     host.icons.retain(|i| IsWindow(Some(hwnd(i.hwnd))).as_bool());
                     ask = host.restart.tick(bar, first == Some(h), &host.icons, window_pid);
+                    let pushed = std::mem::take(&mut host.pushed) || now;
                     all = host.again.tick(pushed, first == Some(h));
                     (n != host.icons.len()).then(|| (host.post.clone(), host.icons.clone()))
                 });
@@ -491,7 +520,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     p(Event::Icons(i));
                 }
                 if all {
-                    ask_all();
+                    ask_all(h);
                 }
                 for owner in ask {
                     let _ = PostMessageW(Some(hwnd(owner)), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
@@ -515,8 +544,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 /// Programs send their icons when they hear that there is a new taskbar.
-fn ask_all() {
+fn ask_all(h: HWND) {
+    HOST.with_borrow_mut(|host| host.iter_mut().for_each(|host| host.quick = QUICK_TURNS));
     unsafe {
+        SetTimer(Some(h), QUICK, QUICK_EVERY, None);
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
     }
 }
@@ -529,7 +560,7 @@ pub fn start(post: Post<Event>) {
         let Ok(hi) = GetModuleHandleW(None) else { return };
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
-        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), again: Again { wait: Again::SETTLE, rest: 0 } }));
+        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), again: Again { wait: Again::SETTLE, rest: 0 }, pushed: false, quick: 0 }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -544,7 +575,7 @@ pub fn start(post: Post<Event>) {
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
-        ask_all();
+        ask_all(h);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);

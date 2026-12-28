@@ -162,7 +162,10 @@ goes, and a screenshot that nobody took flies back into the pill.
    so it does not belong to the process tree of the main one and “End process tree” does not reach it.
    If Explorer is down at that moment, the guard keeps trying for ten minutes.
 3. If both die, the next start (or `smooth --restore`) finds the file.
-4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again.
+4. If Explorer restarts, it broadcasts `TaskbarCreated`. The new taskbar is hidden again. We broadcast the same for the tray icons, so it only counts when
+   the taskbar is another one: to give up our strips for nothing makes the desktop change its height, and some programs move their windows with it.
+5. Between two copies of Smooth that change cannot be avoided. So the first one writes down where the windows are, and the next one puts back those
+   that have only slid up or down.
 
 Whoever asks Explorer for something waits for its answer. That is what the thread `taskbar` is for: the interface only ever leaves a
 request there and goes on, even if Explorer never answers. On the way out it waits two seconds, and leaves the rest to the guard.

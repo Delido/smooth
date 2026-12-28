@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.1
+
+### Better
+
+- Windows that keep to the edge of the desktop, such as TaskBarHero, no longer jump whenever Smooth asks for tray icons, and are where they were after a restart
+  of Smooth.
+- Steam and others that take their time get their icon on the bar after a restart of Smooth. The way 0.9.0 tried that did not work for all of them.
+
 ## 0.9.0
 
 ### New
