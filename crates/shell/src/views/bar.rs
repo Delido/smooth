@@ -8,7 +8,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
-use smooth_core::i18n::{plural, span, tr, weekday_short};
+use smooth_core::i18n::{bar_date, plural, span, tr};
 use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
@@ -361,8 +361,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
+                let date = bar_date(day, &st.cfg.general);
+                if !date.is_empty() {
+                    f.text(&date, 13.0, 400, c.dim);
+                    f.gap(7.0);
+                }
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
             f.gap(6.0);

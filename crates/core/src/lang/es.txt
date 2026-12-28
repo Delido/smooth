@@ -3,6 +3,8 @@
 @decimal = ,
 @long_date = {weekday}, {day} de {month}
 @month_year = {month} de {year}
+@date_numbers = {dd}/{mm}|{dd}/{mm}/{year}
+@date_words = {day} de {month}|{day} de {month} de {year}
 @months = enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre
 @months_nominative = Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Octubre|Noviembre|Diciembre
 @days = lunes|martes|miércoles|jueves|viernes|sábado|domingo
@@ -605,3 +607,7 @@ Windows asks once whether Smooth may use the network = Windows pregunta una vez 
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Mientras la isla para compartir está en la barra, otros en tu red ven tu nombre y pueden ofrecerte algo. Los archivos van cifrados directamente de un equipo a otro.
 Forget = Olvidar
 file|files = archivo|archivos
+Date = Fecha
+Next to the clock on the bar = Junto al reloj en la barra
+Show the weekday = Mostrar el día de la semana
+Show the year = Mostrar el año

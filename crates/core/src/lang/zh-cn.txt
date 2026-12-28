@@ -4,6 +4,8 @@
 @decimal = .
 @long_date = {month}{day}日 {weekday}
 @month_year = {year}年{month}
+@date_numbers = {mm}/{dd}|{year}/{mm}/{dd}
+@date_words = {month}{day}日|{year}年{month}{day}日
 @months = 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
 @months_nominative = 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
 @days = 星期一|星期二|星期三|星期四|星期五|星期六|星期日
@@ -605,3 +607,7 @@ Windows asks once whether Smooth may use the network = Windows 会询问一次�
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = 共享岛在栏上时,你网络中的其他人能看到你的名字,并可请求向你发送文件。文件经加密后直接在电脑之间传输。
 Forget = 忘记
 file|files = 个文件
+Date = 日期
+Next to the clock on the bar = 栏上时钟旁边
+Show the weekday = 显示星期
+Show the year = 显示年份

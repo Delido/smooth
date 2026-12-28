@@ -3,6 +3,8 @@
 @decimal = ,
 @long_date = {month} {day}., {weekday}
 @month_year = {year}. {month}
+@date_numbers = {mm}.{dd}.|{year}.{mm}.{dd}.
+@date_words = {month} {day}.|{year}. {month} {day}.
 @months = január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
 @months_nominative = január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
 @days = hétfő|kedd|szerda|csütörtök|péntek|szombat|vasárnap
@@ -603,3 +605,7 @@ Windows asks once whether Smooth may use the network = A Windows egyszer megkér
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Amíg a megosztás szigete a sávon van, a hálózatodon mások látják a nevedet, és felajánlhatnak neked valamit. A fájlok titkosítva, közvetlenül mennek egyik gépről a másikra.
 Forget = Elfelejtés
 file|files = fájl
+Date = Dátum
+Next to the clock on the bar = Az óra mellett a sávon
+Show the weekday = A hét napjának megjelenítése
+Show the year = Év megjelenítése

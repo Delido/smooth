@@ -3,6 +3,8 @@
 @decimal = .
 @long_date = {month} {day}일 {weekday}
 @month_year = {year}년 {month}
+@date_numbers = {mm}.{dd}.|{year}.{mm}.{dd}.
+@date_words = {month} {day}일|{year}년 {month} {day}일
 @months = 1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
 @months_nominative = 1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
 @days = 월요일|화요일|수요일|목요일|금요일|토요일|일요일
@@ -604,3 +606,7 @@ Windows asks once whether Smooth may use the network = Smooth의 네트워크 �
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = 공유 섬이 바에 있는 동안 같은 네트워크의 다른 사람이 내 이름을 보고 파일을 보내겠다고 요청할 수 있습니다. 파일은 암호화되어 컴퓨터 간에 직접 전송됩니다.
 Forget = 잊기
 file|files = 파일 {}개
+Date = 날짜
+Next to the clock on the bar = 바의 시계 옆
+Show the weekday = 요일 표시
+Show the year = 연도 표시

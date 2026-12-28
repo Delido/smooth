@@ -2,6 +2,8 @@
 @plural = east-slavic
 @decimal = ,
 @long_date = {weekday}, {day} {month}
+@date_numbers = {dd}.{mm}|{dd}.{mm}.{year}
+@date_words = {day} {month}|{day} {month} {year}
 @months = января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря
 @months_nominative = Январь|Февраль|Март|Апрель|Май|Июнь|Июль|Август|Сентябрь|Октябрь|Ноябрь|Декабрь
 @days = понедельник|вторник|среда|четверг|пятница|суббота|воскресенье
@@ -602,3 +604,7 @@ Windows asks once whether Smooth may use the network = Windows один раз �
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Пока островок обмена файлами на панели, другие в вашей сети видят ваше имя и могут вам что-то предложить. Файлы идут напрямую с компьютера на компьютер в зашифрованном виде.
 Forget = Забыть
 file|files = файл|файла|файлов
+Date = Дата
+Next to the clock on the bar = Рядом с часами на панели
+Show the weekday = Показывать день недели
+Show the year = Показывать год

@@ -3,6 +3,8 @@
 @decimal = ,
 @percent = %{}
 @long_date = {day} {month} {weekday}
+@date_numbers = {dd}.{mm}|{dd}.{mm}.{year}
+@date_words = {day} {month}|{day} {month} {year}
 @months = Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
 @months_nominative = Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
 @days = Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi|Pazar
@@ -605,3 +607,7 @@ Windows asks once whether Smooth may use the network = Windows, Smooth’un ağ�
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Paylaşım adası çubukta olduğu sürece ağındaki diğer kişiler adını görür ve sana bir şey göndermeyi önerebilir. Dosyalar şifreli olarak doğrudan bilgisayardan bilgisayara gider.
 Forget = Unut
 file|files = dosya
+Date = Tarih
+Next to the clock on the bar = Çubuktaki saatin yanında
+Show the weekday = Haftanın gününü göster
+Show the year = Yılı göster

@@ -125,6 +125,9 @@ struct Head {
     long_date: &'static str,
     /// The same with `{month}` and `{year}`.
     month_year: &'static str,
+    /// Dates without the day of the week, each without and with `{year}`: in numbers (`{dd}`, `{mm}`), and with `{month}`.
+    date_numbers: Vec<&'static str>,
+    date_words: Vec<&'static str>,
     months: Vec<&'static str>,
     months_nominative: Vec<&'static str>,
     days: Vec<&'static str>,
@@ -158,6 +161,8 @@ impl Head {
             percent: "{}%",
             long_date: "{weekday}, {month} {day}",
             month_year: "{month} {year}",
+            date_numbers: vec![],
+            date_words: vec![],
             months: vec![],
             months_nominative: vec![],
             days: vec![],
@@ -183,6 +188,8 @@ impl Head {
                 "percent" => c.percent = value,
                 "long_date" => c.long_date = value,
                 "month_year" => c.month_year = value,
+                "date_numbers" => c.date_numbers = list(value),
+                "date_words" => c.date_words = list(value),
                 "months" => c.months = list(value),
                 "months_nominative" => c.months_nominative = list(value),
                 "days" => c.days = list(value),
@@ -347,6 +354,28 @@ pub fn long_date(d: crate::date::Date) -> String {
     current().head().long_date.replace("{weekday}", weekday(d.weekday())).replace("{day}", &d.d.to_string()).replace("{month}", month)
 }
 
+/// The date next to the clock: `Thu 24`, `24.12.2026`, `Do 24. Dezember`…
+pub fn bar_date(d: crate::date::Date, g: &crate::config::General) -> String {
+    use crate::config::DateShows::*;
+    let h = current().head();
+    let form = match g.date {
+        Off => "",
+        Day => "{day}",
+        Numbers => h.date_numbers[g.year as usize],
+        Words => h.date_words[g.year as usize],
+    };
+    let date = form
+        .replace("{dd}", &format!("{:02}", d.d))
+        .replace("{mm}", &format!("{:02}", d.m))
+        .replace("{day}", &d.d.to_string())
+        .replace("{month}", name(|c| &c.months, (d.m.max(1) as usize - 1) % 12))
+        .replace("{year}", &d.y.to_string());
+    let day = if g.weekday { weekday_short(d.weekday()) } else { "" };
+    // In some languages the day of the week comes last.
+    let parts = if g.date == Words && h.long_date.ends_with("{weekday}") { [date.as_str(), day] } else { [day, date.as_str()] };
+    parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 pub fn span(secs: i64) -> String {
     duration_units(crate::date::span(secs))
 }
@@ -462,6 +491,23 @@ mod tests {
         set_language("en");
     }
     #[test]
+    fn the_date_next_to_the_clock() {
+        use crate::config::{DateShows::*, General};
+        let _g = alone();
+        let f = |date, weekday, year| bar_date(crate::date::Date::new(2026, 3, 5), &General { date, weekday, year, ..Default::default() });
+        set_language("de");
+        assert_eq!(bar_date(crate::date::Date::new(2026, 3, 5), &General::default()), "Do 5");
+        assert_eq!([f(Numbers, true, true), f(Numbers, false, false), f(Words, true, true), f(Words, false, false)], ["Do 05.03.2026", "05.03.", "Do 5. März 2026", "5. März"]);
+        assert_eq!([f(Off, true, true), f(Off, false, true), f(Day, false, true)], ["Do", "", "5"]);
+        set_language("en");
+        assert_eq!([f(Numbers, true, true), f(Words, true, true)], ["Thu 03/05/2026", "Thu March 5, 2026"]);
+        set_language("ja");
+        assert_eq!([f(Day, true, false), f(Words, true, true)], ["木 5", "2026年3月5日 木"]);
+        set_language("ru");
+        assert_eq!(f(Words, false, true), "5 марта 2026");
+        set_language("en");
+    }
+    #[test]
     fn catalogs_are_whole() {
         assert_eq!(LOCALES[SOURCE].code, "en");
         assert!(LOCALES[SOURCE].texts().one.is_empty());
@@ -479,6 +525,10 @@ mod tests {
             assert_eq!(c.percent.matches("{}").count(), 1, "{}: percent", l.code);
             assert!(["{weekday}", "{day}", "{month}"].iter().all(|p| c.long_date.contains(p)), "{}: long_date", l.code);
             assert!(["{month}", "{year}"].iter().all(|p| c.month_year.contains(p)), "{}: month_year", l.code);
+            for (what, v, parts) in [("date_numbers", &c.date_numbers, ["{dd}", "{mm}"]), ("date_words", &c.date_words, ["{day}", "{month}"])] {
+                assert!(v.len() == 2 && v.iter().all(|f| parts.iter().all(|p| f.contains(p))), "{}: {what}", l.code);
+                assert!(!v[0].contains("{year}") && v[1].contains("{year}"), "{}: {what} and the year", l.code);
+            }
             let w = &c.words;
             assert!(w.days.len() == 7 && w.days.iter().chain([&w.today, &w.tomorrow, &w.hours, &w.minutes, &w.seconds, &w.timer]).all(|p| !p.is_empty()), "{}: @add_", l.code);
             assert!(w.short.iter().all(|s| w.days.iter().any(|d| d.contains(s))) && w.at.iter().all(|a| w.joiners.contains(a)), "{}: @add_short or @add_at", l.code);

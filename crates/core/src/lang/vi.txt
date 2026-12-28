@@ -3,6 +3,8 @@
 @decimal = ,
 @long_date = {weekday}, {day} {month}
 @month_year = {month}, {year}
+@date_numbers = {dd}/{mm}|{dd}/{mm}/{year}
+@date_words = {day} {month}|{day} {month}, {year}
 @months = tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
 @months_nominative = Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
 @days = Thứ Hai|Thứ Ba|Thứ Tư|Thứ Năm|Thứ Sáu|Thứ Bảy|Chủ Nhật
@@ -606,3 +608,7 @@ Windows asks once whether Smooth may use the network = Windows sẽ hỏi một 
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Khi đảo chia sẻ còn trên thanh, người khác trong mạng của bạn thấy tên bạn và có thể đề nghị gửi tệp. Tệp được mã hóa và đi thẳng từ máy này sang máy kia.
 Forget = Quên
 file|files = tệp
+Date = Ngày
+Next to the clock on the bar = Cạnh đồng hồ trên thanh
+Show the weekday = Hiện thứ trong tuần
+Show the year = Hiện năm

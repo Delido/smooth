@@ -58,6 +58,10 @@ choice!(
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
+choice!(
+    /// The date next to the clock: only the day, in numbers, with the name of the month, or none.
+    DateShows { Day, Numbers, Words, Off }
+);
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
@@ -70,6 +74,13 @@ impl Size {
             Size::Large => 1.14,
             Size::Larger => 1.3,
         }
+    }
+}
+
+impl DateShows {
+    /// A year behind nothing but a day says little.
+    pub fn has_month(self) -> bool {
+        matches!(self, DateShows::Numbers | DateShows::Words)
     }
 }
 
@@ -183,6 +194,11 @@ pub struct General {
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
     pub clock: Clock,
+    pub date: DateShows,
+    /// With the name of the day.
+    pub weekday: bool,
+    /// Only where there is a month, too.
+    pub year: bool,
     pub week_starts_monday: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
@@ -343,6 +359,9 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
+            date: DateShows::Day,
+            weekday: true,
+            year: false,
             week_starts_monday: true,
             welcomed: false,
             updates: true,

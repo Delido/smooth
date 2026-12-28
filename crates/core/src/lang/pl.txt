@@ -2,6 +2,8 @@
 @plural = polish
 @decimal = ,
 @long_date = {weekday}, {day} {month}
+@date_numbers = {dd}.{mm}|{dd}.{mm}.{year}
+@date_words = {day} {month}|{day} {month} {year}
 @months = stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia
 @months_nominative = Styczeń|Luty|Marzec|Kwiecień|Maj|Czerwiec|Lipiec|Sierpień|Wrzesień|Październik|Listopad|Grudzień
 @days = poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela
@@ -602,3 +604,7 @@ Windows asks once whether Smooth may use the network = Windows zapyta raz, czy S
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Dopóki wyspa udostępniania jest na pasku, inni w twojej sieci widzą twoje imię i mogą ci coś zaproponować. Pliki idą zaszyfrowane, prosto z komputera na komputer.
 Forget = Zapomnij
 file|files = plik|pliki|plików
+Date = Data
+Next to the clock on the bar = Obok zegara na pasku
+Show the weekday = Pokaż dzień tygodnia
+Show the year = Pokaż rok

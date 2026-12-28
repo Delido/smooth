@@ -2,6 +2,8 @@
 @plural = french
 @decimal = ,
 @long_date = {weekday} {day} {month}
+@date_numbers = {dd}/{mm}|{dd}/{mm}/{year}
+@date_words = {day} {month}|{day} {month} {year}
 @months = janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre
 @months_nominative = Janvier|Février|Mars|Avril|Mai|Juin|Juillet|Août|Septembre|Octobre|Novembre|Décembre
 @days = lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche
@@ -603,3 +605,7 @@ Windows asks once whether Smooth may use the network = Windows demande une fois 
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Tant que l’îlot de partage est sur la barre, les autres sur votre réseau voient votre nom et peuvent vous proposer un envoi. Les fichiers vont directement d’un ordinateur à l’autre, chiffrés.
 Forget = Oublier
 file|files = fichier|fichiers
+Date = Date
+Next to the clock on the bar = À côté de l’heure sur la barre
+Show the weekday = Afficher le jour de la semaine
+Show the year = Afficher l’année

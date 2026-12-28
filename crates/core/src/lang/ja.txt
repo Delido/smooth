@@ -3,6 +3,8 @@
 @decimal = .
 @long_date = {month}{day}日 {weekday}
 @month_year = {year}年{month}
+@date_numbers = {mm}/{dd}|{year}/{mm}/{dd}
+@date_words = {month}{day}日|{year}年{month}{day}日
 @months = 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
 @months_nominative = 1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
 @days = 月曜日|火曜日|水曜日|木曜日|金曜日|土曜日|日曜日
@@ -605,3 +607,7 @@ Windows asks once whether Smooth may use the network = Smooth にネットワー
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = 共有のアイランドがバーにある間、同じネットワークの人にあなたの名前が見え、ファイルの送信を申し出ることができます。ファイルは暗号化され、コンピューター間で直接送られます。
 Forget = 削除
 file|files = 件のファイル
+Date = 日付
+Next to the clock on the bar = バーの時計の横
+Show the weekday = 曜日を表示
+Show the year = 年を表示

@@ -2,6 +2,8 @@
 @plural = one-other
 @decimal = .
 @long_date = {weekday}, {month} {day}
+@date_numbers = {mm}/{dd}|{mm}/{dd}/{year}
+@date_words = {month} {day}|{month} {day}, {year}
 @months = January|February|March|April|May|June|July|August|September|October|November|December
 @months_nominative = January|February|March|April|May|June|July|August|September|October|November|December
 @days = Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday

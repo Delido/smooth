@@ -4,7 +4,7 @@ use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
-use smooth_core::date::minutes;
+use smooth_core::date::{minutes, Date};
 use smooth_core::i18n::{plural, tr};
 use smooth_core::release::Version;
 use smooth_core::usage::seats;
@@ -210,6 +210,29 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
+            // Today, as it would look.
+            let g = &cfg.general;
+            let like = |date| match date {
+                DateShows::Off => tr("Off").to_string(),
+                date => smooth_core::i18n::bar_date(Date::of(st.now), &General { date, weekday: false, year: false, ..g.clone() }),
+            };
+            let forms = [DateShows::Off, DateShows::Day, DateShows::Numbers, DateShows::Words];
+            let forms: Vec<_> = forms.into_iter().map(|f| (like(f), g.date == f, Act::Set(Rc::new(move |c| c.general.date = f)))).collect();
+            l.choose(tr("Date"), tr("Next to the clock on the bar"), &forms);
+            l.toggle(tr("Show the weekday"), "", g.weekday, |c| c.general.weekday ^= true);
+            let year = g.year && g.date.has_month();
+            l.switch(
+                tr("Show the year"),
+                "",
+                year,
+                Act::Set(Rc::new(move |c| {
+                    c.general.year = !year;
+                    // The year needs a month in front of it.
+                    if !year && !c.general.date.has_month() {
+                        c.general.date = DateShows::Numbers;
+                    }
+                })),
+            );
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));

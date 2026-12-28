@@ -2,6 +2,8 @@
 @plural = czech
 @decimal = ,
 @long_date = {weekday} {day}. {month}
+@date_numbers = {dd}.{mm}.|{dd}.{mm}.{year}
+@date_words = {day}. {month}|{day}. {month} {year}
 @months = ledna|února|března|dubna|května|června|července|srpna|září|října|listopadu|prosince
 @months_nominative = Leden|Únor|Březen|Duben|Květen|Červen|Červenec|Srpen|Září|Říjen|Listopad|Prosinec
 @days = pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle
@@ -603,3 +605,7 @@ Windows asks once whether Smooth may use the network = Windows se jednou zeptá,
 While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted. = Dokud je ostrov pro sdílení na liště, ostatní ve vaší síti vidí vaše jméno a mohou vám něco nabídnout. Soubory jdou šifrovaně přímo z počítače do počítače.
 Forget = Zapomenout
 file|files = soubor|soubory|souborů
+Date = Datum
+Next to the clock on the bar = Vedle hodin na liště
+Show the weekday = Zobrazit den v týdnu
+Show the year = Zobrazit rok

@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.1
+
+### New
+
+- You choose how the date looks next to the clock: only the day, in numbers, with the name of the month, or not at all. The weekday and the year can be switched
+  on and off, too. All of it is under Settings → General.
+
 ## 0.8.0
 
 ### New

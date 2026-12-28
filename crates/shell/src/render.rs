@@ -298,6 +298,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Share
         }
+        "bar-date" => {
+            (st.cfg.general.date, st.cfg.general.year) = (smooth_core::config::DateShows::Words, true);
+            return Some(vec![]);
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
