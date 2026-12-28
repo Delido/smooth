@@ -2295,7 +2295,7 @@ impl App {
         keys::stop();
         tray::stop();
         if !self.run.trial {
-            let _ = store::save(&file("places.json"), &store::Places { at: util::now(), list: self.st.wins.iter().filter_map(|w| place(w.hwnd)).collect() });
+            let _ = store::save(&file("places.json"), &store::Places { at: util::now(), list: wins::mains().into_iter().filter_map(place).collect() });
         }
         self.screens.clear();
         if !self.run.trial {

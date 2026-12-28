@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.2
+
+### Fixed
+
+- TaskBarHero and other windows that let clicks through while the pointer is somewhere else are back in their place after a restart of Smooth, too.
+  0.9.1 only managed that when the pointer happened to be on them. It is the version you leave that remembers the places, so this update may still move
+  such a window one last time.
+
 ## 0.9.1
 
 ### Better

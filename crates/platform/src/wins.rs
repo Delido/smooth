@@ -74,16 +74,21 @@ fn overlay_style(ex: WINDOW_EX_STYLE) -> bool {
     click_through(ex) || ex.contains(WS_EX_NOACTIVATE)
 }
 
+fn ex_style(h: HWND) -> WINDOW_EX_STYLE {
+    WINDOW_EX_STYLE(unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32)
+}
 /// Would the taskbar show it?
 fn on_taskbar(h: HWND) -> bool {
+    !click_through(ex_style(h)) && is_main(h)
+}
+/// A window of a program, not one of its helpers. It may let clicks through at the moment: games that sit on the
+/// taskbar do so whenever the pointer is somewhere else.
+fn is_main(h: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(h).as_bool() {
             return false;
         }
-        let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
-        if click_through(ex) {
-            return false;
-        }
+        let ex = ex_style(h);
         let forced = ex.contains(WS_EX_APPWINDOW);
         if !forced && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) {
             return false;
@@ -127,19 +132,28 @@ fn owner_of(h: HWND) -> Owner {
     }
 }
 
+/// All windows on the desktop, front to back.
+fn top_level() -> Vec<HWND> {
+    unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
+        unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
+        true.into()
+    }
+    let mut all: Vec<HWND> = Vec::with_capacity(256);
+    unsafe {
+        let _ = EnumWindows(Some(add), LPARAM(&mut all as *mut _ as isize));
+    }
+    all
+}
+/// The windows of programs, with those that let clicks through and so are not on the taskbar.
+pub fn mains() -> Vec<isize> {
+    top_level().into_iter().filter(|h| is_main(*h)).map(id).collect()
+}
+
 impl Lister {
     /// Front to back.
     pub fn list(&self) -> Vec<Win> {
-        unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
-            unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
-            true.into()
-        }
-        let mut all: Vec<HWND> = Vec::with_capacity(256);
-        unsafe {
-            let _ = EnumWindows(Some(add), LPARAM(&mut all as *mut _ as isize));
-        }
         let mut owners = self.owners.borrow_mut();
-        let out: Vec<Win> = all
+        let out: Vec<Win> = top_level()
             .into_iter()
             .filter(|h| on_taskbar(*h))
             .filter_map(|h| {
@@ -722,6 +736,19 @@ mod tests {
         assert!(!bubble_size(screen, screen), "Task View");
         assert!(!bubble_size(RECT { left: 2200, top: 300, right: 3500, bottom: 700 }, screen), "Alt+Tab");
         assert!(!bubble_size(RECT::default(), screen));
+    }
+    /// TaskBarHero lets clicks through whenever the pointer is not on it. Its place still has to be remembered.
+    #[test]
+    fn a_window_that_lets_clicks_through_is_still_one_of_the_programs() {
+        unsafe {
+            let ex = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            let h = CreateWindowExW(ex, w!("Static"), w!("smooth test"), WS_POPUP, -30000, -30000, 10, 10, None, None, None, None).unwrap();
+            assert!(!mains().contains(&id(h)), "not shown yet");
+            let _ = ShowWindow(h, SW_SHOWNA);
+            let (known, listed) = (mains().contains(&id(h)), on_taskbar(h));
+            let _ = DestroyWindow(h);
+            assert!(known && !listed);
+        }
     }
     #[test]
     fn click_through_and_overlay_styles() {
