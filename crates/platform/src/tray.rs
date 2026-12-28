@@ -253,10 +253,38 @@ impl Restart {
     }
 }
 
+/// All programs are asked for their icons when we begin. Whoever answers while Explorer's window is in front of ours, which
+/// happens above all in those first seconds, answers Explorer. So they are asked once more when we have stayed in front
+/// for a moment, and again when Explorer was in front later on. Counted in turns of the timer.
+struct Again {
+    wait: u32,
+    rest: u32,
+}
+impl Again {
+    const SETTLE: u32 = 2;
+    /// Ten minutes: every program there is has work to do for it.
+    const REST: u32 = 300;
+    /// What Explorer does this soon after asking may only be its answer.
+    const ECHO: u32 = 8;
+    fn tick(&mut self, pushed: bool, in_front: bool) -> bool {
+        self.rest = self.rest.saturating_sub(1);
+        if pushed && (self.wait > 0 || self.rest < Self::REST - Self::ECHO) {
+            self.wait = Self::SETTLE;
+        } else if self.wait > 1 {
+            self.wait -= 1;
+        } else if self.wait == 1 && self.rest == 0 && in_front {
+            (self.wait, self.rest) = (0, Self::REST);
+            return true;
+        }
+        false
+    }
+}
+
 struct Host {
     icons: Vec<Icon>,
     post: Post<Event>,
     restart: Restart,
+    again: Again,
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -445,20 +473,25 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 let bar = lend_tasks(h);
                 // Explorer raises its own window now and then; whoever is in front gets the icons.
                 let mut first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
-                if first.is_some_and(|f| f != h) {
+                let pushed = first.is_some_and(|f| f != h);
+                if pushed {
                     let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                     first = FindWindowW(w!("Shell_TrayWnd"), None).ok();
                 }
-                let mut ask = vec![];
+                let (mut ask, mut all) = (vec![], false);
                 let dead = HOST.with_borrow_mut(|host| {
                     let host = host.as_mut()?;
                     let n = host.icons.len();
                     host.icons.retain(|i| IsWindow(Some(hwnd(i.hwnd))).as_bool());
                     ask = host.restart.tick(bar, first == Some(h), &host.icons, window_pid);
+                    all = host.again.tick(pushed, first == Some(h));
                     (n != host.icons.len()).then(|| (host.post.clone(), host.icons.clone()))
                 });
                 if let Some((p, i)) = dead {
                     p(Event::Icons(i));
+                }
+                if all {
+                    ask_all();
                 }
                 for owner in ask {
                     let _ = PostMessageW(Some(hwnd(owner)), RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
@@ -481,6 +514,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
+/// Programs send their icons when they hear that there is a new taskbar.
+fn ask_all() {
+    unsafe {
+        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+    }
+}
 /// Start collecting icons. Programs are asked to send theirs again.
 pub fn start(post: Post<Event>) {
     if WINDOW.load(Relaxed) != 0 {
@@ -490,7 +529,7 @@ pub fn start(post: Post<Event>) {
         let Ok(hi) = GetModuleHandleW(None) else { return };
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: w!("Shell_TrayWnd"), ..Default::default() };
         RegisterClassW(&wc);
-        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default() }));
+        HOST.set(Some(Host { icons: vec![], post, restart: Restart::default(), again: Again { wait: Again::SETTLE, rest: 0 } }));
         let Ok(h) = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("Shell_TrayWnd"), None, WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None) else { return };
         // Programs look for the notification area inside.
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
@@ -505,7 +544,7 @@ pub fn start(post: Post<Event>) {
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        ask_all();
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
@@ -677,6 +716,26 @@ mod tests {
             assert!(restart.tick(11, true, &list, |h| if h == 43 { 8 } else { 7 }).is_empty());
         }
         assert!(restart.removed.is_empty());
+    }
+    #[test]
+    fn everybody_is_asked_again_when_explorer_was_in_front() {
+        let new = || Again { wait: Again::SETTLE, rest: 0 };
+        let mut a = new();
+        let turns = |a: &mut Again, n: u32| (0..n).filter(|_| a.tick(false, true)).count();
+        assert_eq!(turns(&mut a, 1000), 1, "once after the start, and then there is quiet");
+        // Explorer pushes itself in front during the first seconds.
+        a = new();
+        assert!(!a.tick(true, true) && !a.tick(true, false) && !a.tick(false, true));
+        assert!(!Again { wait: 1, rest: 0 }.tick(false, false), "it would answer Explorer again");
+        assert!(a.tick(false, true));
+        // As an answer to that it does so again. That must not go round in circles.
+        assert!(!a.tick(true, true));
+        assert_eq!(turns(&mut a, 1000), 0);
+        a.tick(true, true);
+        assert_eq!(turns(&mut a, 3), 1, "much later it counts again");
+        turns(&mut a, 20);
+        a.tick(true, true);
+        assert_eq!((turns(&mut a, 200), turns(&mut a, 200)), (0, 1), "but not more often than that");
     }
     #[test]
     fn a_program_learns_where_its_icon_was_clicked() {
