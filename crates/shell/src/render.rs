@@ -252,6 +252,52 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Programs);
             What::Programs
         }
+        "share" | "share-ask" | "share-empty" | "share-bar" => {
+            use os::share::{Peer, Stop, Trouble};
+            let s = &mut st.share;
+            s.looked = true;
+            let one = |id, out, who: &str, title: &str, count, size, done, end| Move {
+                id,
+                out,
+                who: who.into(),
+                key: "a".into(),
+                title: title.into(),
+                count,
+                size,
+                done,
+                code: Some("482 913".into()),
+                stop: Stop::default(),
+                end,
+            };
+            if name != "share-empty" {
+                let at = std::net::SocketAddr::from(([192, 168, 1, 7], 1));
+                s.peers = [("a", "Ben · GAMING-PC"), ("b", "Jonas · LAPTOP-JONAS")].map(|(k, n)| (Peer { name: n.into(), key: k.into(), at }, Instant::now())).into();
+                s.known = vec![smooth_core::share::Known { key: "a".into(), name: "Ben · GAMING-PC".into(), trusted: true }];
+            }
+            match name {
+                "share" => {
+                    s.files = vec!["C:/Fotos/Urlaub.jpg".into(), "C:/Fotos/Strand.jpg".into()];
+                    s.moves = vec![
+                        one(1, true, "Jonas · LAPTOP-JONAS", "Film.mp4", 1, 1_400_000_000, None, None),
+                        one(2, true, "Ben · GAMING-PC", "Projekt", 214, 86_000_000, Some(52_000_000), None),
+                        one(3, false, "Ben · GAMING-PC", "Referat.docx", 1, 2_300_000, Some(2_300_000), Some(Ok(Some("C:/x".into())))),
+                        one(4, true, "Jonas · LAPTOP-JONAS", "Musik", 12, 90_000_000, None, Some(Err(Trouble::Busy))),
+                    ];
+                }
+                "share-ask" | "share-bar" => {
+                    s.moves = vec![one(1, false, "Jonas · LAPTOP-JONAS", "Klassenfahrt", 38, 164_000_000, None, None)];
+                    s.ask = Some((1, std::sync::mpsc::channel().0));
+                }
+                _ => {}
+            }
+            if name == "share-bar" {
+                st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github | Island::Share));
+                let at = st.cfg.bar.order.iter().position(|i| *i == Island::Apps).unwrap_or(0);
+                st.cfg.bar.order.insert(at + 1, Island::Share);
+                return Some(vec![]);
+            }
+            What::Share
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

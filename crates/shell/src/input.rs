@@ -1248,13 +1248,37 @@ impl App {
                         self.open_soft(What::Home, m, r);
                     }
                 }
+                let on_share = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Share), _)));
+                if on_share && self.shown.panel.as_ref().is_none_or(|_| self.soft) && self.panel() != Some(&What::Share) {
+                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Share)) {
+                        self.open_soft(What::Share, m, r);
+                        self.open_share();
+                    }
+                }
                 self.cancel(Tick::Unhover);
             }
             None => self.after(Tick::Unhover, 350),
         }
     }
-    pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
+    /// Files dropped where they can be sent: on a computer they go there, elsewhere they wait for one.
+    fn dropped_to_share(&mut self, h: isize, files: &[String]) -> bool {
+        let Some(n) = self.index(h).filter(|_| !files.is_empty()) else { return false };
+        let screen = &self.screens[n];
+        let (x, y) = screen.desktop_point(self.last.0, self.last.1);
+        let Some((slot, place)) = screen.hit(&self.st, x, y) else { return false };
+        if !screen.surface(slot).is_some_and(|s| matches!(s.what, What::Share | What::Island(Island::Share))) {
+            return false;
+        }
+        let to = place.and_then(|p| screen.spot(slot, p)).and_then(|(s, _)| if let Act::Hand(Hand::To(k)) = &s.act { Some(k.clone()) } else { None });
+        let m = screen.m.id;
+        self.hand(Hand::Chosen(to, files.to_vec()), m);
+        true
+    }
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        if self.dropped_to_share(h, &files) {
+            return;
+        }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

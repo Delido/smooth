@@ -79,7 +79,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
-            Island::Programs => Some(s.detail.clone()),
+            Island::Programs | Island::Share => Some(s.detail.clone()),
             _ => None,
         };
     }
@@ -109,6 +109,10 @@ fn detail(st: &State, i: Island) -> String {
             0 => tr("Everything is up to date").into(),
             n => format!("{}: {n}", tr("Updates")),
         },
+        Island::Share => match st.share.moves.iter().find(|m| m.end.is_none()) {
+            Some(m) => m.what(),
+            None => tr("Share files").into(),
+        },
         _ => String::new(),
     }
 }
@@ -126,6 +130,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
+                        To::Share => Act::Open(What::Share),
+                        To::File(p) => Act::Reveal(p.clone()),
                     },
                 )
             }
@@ -148,6 +154,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Programs => Some((super::settings::island_name(i).into(), Act::Toggle(What::Programs))),
+        Island::Share => Some((super::settings::island_name(i).into(), Act::Toggle(What::Share))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -276,6 +283,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::Share => {
+            let (busy, ask) = (st.share.busy(), st.share.ask.is_some());
+            f.add(H, |ui, r| {
+                ui.p.icon(g::SHARE, r, 17.0, if busy { c.accent } else { c.text });
+                if ask {
+                    ui.p.circle(r.cx() + 9.0, r.cy() - 9.0, 4.5, c.warn);
+                }
+            });
+            return;
+        }
         Island::Programs => {
             // Quiet while there is nothing to do.
             let (n, busy) = (st.programs.open().count(), st.programs.busy());

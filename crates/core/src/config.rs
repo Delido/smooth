@@ -126,6 +126,8 @@ pub enum Island {
     ShowDesktop,
     /// Updates for programs.
     Programs,
+    /// Files for other computers. While it is there, they can find this one.
+    Share,
 }
 
 impl Island {
@@ -144,6 +146,7 @@ impl Island {
         Island::Tray,
         Island::ShowDesktop,
         Island::Programs,
+        Island::Share,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {

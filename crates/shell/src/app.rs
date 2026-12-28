@@ -68,6 +68,8 @@ pub enum Tick {
     Winget,
     /// Are there updates for programs?
     Programs,
+    /// Who else is in the network?
+    Share,
     Towns,
     Rescan,
     Weather,
@@ -156,6 +158,8 @@ pub struct Run {
 }
 
 pub struct App {
+    /// Open to other computers that send files.
+    pub door: Option<crate::share::Door>,
     pub gfx: Rc<Gfx>,
     pub st: State,
     pub motion: Motion,
@@ -335,6 +339,7 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
+            door: None,
         };
         a.tidy();
         if a.st.stash.forget_codes() {
@@ -360,6 +365,7 @@ impl App {
         }
         // Signing in is busy enough.
         a.after(Tick::Programs, 20_000);
+        a.door();
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -646,6 +652,7 @@ impl App {
             }
             Tick::Winget => self.search_programs(),
             Tick::Programs => self.watch_programs(),
+            Tick::Share => self.look_for_peers(),
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
@@ -1088,6 +1095,11 @@ impl App {
                 self.dirty |= topic::APPS | topic::STATS;
             }
             Msg::Winget(m) => self.winget(m),
+            Msg::Share(e) => self.shared(e),
+            Msg::Chosen(key, files) => {
+                let m = self.st.monitor;
+                self.hand(Hand::Chosen(key, files), m);
+            }
             Msg::Recent(v) => {
                 st.recent = v;
                 self.dirty |= topic::SEARCH;
@@ -1642,6 +1654,7 @@ impl App {
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
+            What::Share => Island::Share,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
@@ -1717,6 +1730,7 @@ impl App {
             }
             What::Clips => self.open_clips(),
             What::Programs => self.open_programs(),
+            What::Share => self.open_share(),
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -2193,6 +2207,10 @@ impl App {
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
+        }
+        let share = |c: &Config| c.bar.order.contains(&Island::Share);
+        if share(&now) != share(&was) || share(&now) && now.general.name != was.general.name {
+            self.door();
         }
         let updates = |c: &Config| c.bar.order.contains(&Island::Programs);
         if updates(&now) && !updates(&was) {

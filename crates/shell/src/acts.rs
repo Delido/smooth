@@ -88,6 +88,7 @@ impl App {
                 self.after(Tick::Winget, 0);
             }
             Act::LookForPrograms => self.look_for_programs(),
+            Act::Hand(h) => self.hand(h, at.monitor),
             Act::Winget(list) => self.install(list),
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();

@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+### New
+
+- Send files to other computers at home, straight from the bar. Switch on "Share files" under Settings → Bar → Islands on each computer, drop files on the
+  new island and choose who gets them. Cable or Wi-Fi does not matter, as long as all are in the same network.
+- Whoever gets something is asked first, and both screens show the same code. "Always accept" ends the questions for that computer. What arrives is in Downloads.
+- Windows asks once whether Smooth may use the network. That has to be allowed on the computer that receives.
+
 ## 0.7.1
 
 The first version of this fork.

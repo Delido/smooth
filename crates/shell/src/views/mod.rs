@@ -6,6 +6,7 @@ pub mod menu;
 pub mod programs;
 pub mod quick;
 pub mod settings;
+pub mod share;
 pub mod start;
 pub mod switcher;
 pub mod update;
@@ -44,6 +45,7 @@ pub mod topic {
     pub const UPDATE: u32 = 1 << 23;
     pub const PLAYERS: u32 = 1 << 24;
     pub const PROGRAMS: u32 = 1 << 25;
+    pub const SHARE: u32 = 1 << 26;
     pub const ALL: u32 = u32::MAX;
 }
 
@@ -56,6 +58,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
         What::Programs => tr("Programs").into(),
+        What::Share => tr("Share files").into(),
         What::Shot => tr("Screenshot").into(),
         What::Update => tr("New version").into(),
         What::Quick(_) => tr("Quick settings").into(),
@@ -81,6 +84,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Programs) => PROGRAMS,
+        What::Island(I::Share) | What::Share => SHARE,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
@@ -169,6 +173,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
         What::Programs => programs::size(ctx),
+        What::Share => share::size(st, ctx),
         What::Shot => clips::shot_size(st),
         What::Update => update::size(st, sh, ctx),
         What::Switcher => switcher::size(st, ctx),
@@ -211,6 +216,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
         What::Programs => programs::draw(ui),
+        What::Share => share::draw(ui),
         What::Shot => clips::shot(ui),
         What::Update => update::draw(ui),
         What::Switcher => switcher::draw(ui),

@@ -14,6 +14,7 @@ mod pick;
 mod programs;
 mod render;
 mod search;
+mod share;
 mod state;
 mod surface;
 mod take;

@@ -247,6 +247,19 @@ its island is on the bar, but not during a game. What it said counts for half an
 one after the other, without questions (`--silent`, and the licences of packages count as accepted); Windows itself still asks for administrator rights.
 Only the source `winget` is used, because the Store updates its apps by itself. What has no known version is not offered.
 
+## Files for other computers
+
+`platform/share.rs` does it, `core/share.rs` says what is sent and which names may be written, `shell/share.rs` decides when. Smooth only listens (port 41531,
+UDP to be found and TCP for files) while the island is on the bar, and it is not there by default. Two threads then sleep until something arrives. Others are looked
+for only while the panel is open. Only addresses of private networks are answered.
+
+Connections use the Noise protocol (`XX`, from the crate `snow`), so both sides know the key of the other and nobody in between can read along. Whether a key belongs
+to the right person is for people to say: both see the same six digits. The side that connects commits itself to a random number before it hears the other's,
+so nobody can calculate until the digits match. A key that was accepted for good is kept in `share.json`.
+
+Nothing is written before somebody has agreed. Names lose everything that could lead out of Downloads or is a device, nothing is overwritten, a file is called
+`.part` until it is whole, and it is marked as coming from elsewhere, as browsers do, so that Windows is careful with programs.
+
 ## The folders of an editor
 
 Visual Studio Code keeps its last folders in a database, since 2026 in `~/.vscode-shared` and before that with its settings. It is opened read-only when
@@ -284,6 +297,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
+| `share.json` | the key of this computer, and the computers it has exchanged files with |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
 | `update.json` | which version ran last, and which one you have been told about |

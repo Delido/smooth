@@ -25,6 +25,20 @@ pub fn file() -> Option<String> {
     }
 }
 
+/// Any number of files to send. Blocks as well.
+pub fn files() -> Vec<String> {
+    let all = || unsafe {
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
+        d.SetOptions(d.GetOptions()? | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)?;
+        d.Show(None)?;
+        let list = d.GetResults()?;
+        (0..list.GetCount()?).map(|i| list.GetItemAt(i)?.GetDisplayName(SIGDN_FILESYSPATH).map(smooth_platform::util::take)).collect::<Result<Vec<String>>>()
+    };
+    all().unwrap_or_default()
+}
+
 /// Where the pointer is while a colour is being picked: x above, y below.
 static AT: AtomicI64 = AtomicI64::new(0);
 static STATE: AtomicU8 = AtomicU8::new(IDLE);

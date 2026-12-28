@@ -53,6 +53,9 @@ pub enum Msg {
     Name(String, String),
     Recent(Vec<(String, String)>),
     Winget(Winget),
+    Share(os::share::Event),
+    /// Files to send, and to whom if that is clear.
+    Chosen(Option<String>, Vec<String>),
     Files(String, Vec<os::files::Hit>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),

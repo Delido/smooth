@@ -32,6 +32,8 @@ pub enum What {
     Clips,
     /// Programs that can be updated or installed.
     Programs,
+    /// Files for other computers, and from them.
+    Share,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -142,6 +144,20 @@ pub enum Session {
     ShutDown,
 }
 
+/// Something about handing over files. Computers are named by their keys.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hand {
+    Choose,
+    /// That was done, perhaps for somebody already.
+    Chosen(Option<String>, Vec<String>),
+    Clear,
+    To(String),
+    /// Yes or no, and whether that is the answer from now on.
+    Answer(bool, bool),
+    Stop(u64),
+    Forget(String),
+}
+
 /// A change to the settings.
 pub type Change = Rc<dyn Fn(&mut Config)>;
 
@@ -178,6 +194,7 @@ pub enum Act {
     Winget(Vec<(String, String)>),
     /// Ask it again what is out of date.
     LookForPrograms,
+    Hand(Hand),
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
@@ -294,6 +311,78 @@ pub enum To {
     /// A thread of T3 Code.
     Thread(String),
     Update,
+    Share,
+    /// Something that has arrived.
+    File(String),
+}
+
+/// Files on their way to another computer, or from there.
+#[derive(Clone)]
+pub struct Move {
+    pub id: u64,
+    pub out: bool,
+    pub who: String,
+    pub key: String,
+    /// The name of the first one.
+    pub title: String,
+    pub count: usize,
+    pub size: u64,
+    /// Bytes; `None` until the other side has agreed.
+    pub done: Option<u64>,
+    /// The digits both sides see.
+    pub code: Option<String>,
+    pub stop: os::share::Stop,
+    pub end: Option<Result<Option<String>, os::share::Trouble>>,
+}
+impl Move {
+    pub fn what(&self) -> String {
+        let size = crate::ui::bytes(self.size);
+        match self.count {
+            1 => format!("{} · {size}", self.title),
+            n => format!("{} · {} · {size}", self.title, smooth_core::i18n::plural(n as u64, "file", "files")),
+        }
+    }
+    /// What went wrong, in words.
+    pub fn trouble(&self) -> Option<String> {
+        use os::share::Trouble::*;
+        use smooth_core::i18n::tr;
+        let Some(Err(e)) = &self.end else { return None };
+        let words = match e {
+            Declined if self.out => tr("{} has declined"),
+            Declined => tr("Declined"),
+            Busy => tr("{} still has another question to answer"),
+            Gone => tr("The connection to {} is gone"),
+            Stranger => tr("Somebody else answered in the name of {}"),
+            Stopped => tr("Stopped"),
+            Files(e) if e.is_empty() => tr("It could not be saved there"),
+            Files(e) => return Some(e.clone()),
+        };
+        Some(words.replace("{}", crate::share::short(&self.who)))
+    }
+}
+#[derive(Clone, Default)]
+pub struct Share {
+    /// Nobody can reach this computer.
+    pub trouble: bool,
+    pub looking: bool,
+    /// Whether a search has been finished since the start.
+    pub looked: bool,
+    pub peers: Vec<(os::share::Peer, Instant)>,
+    /// What is going to be sent.
+    pub files: Vec<String>,
+    pub moves: Vec<Move>,
+    /// A question about one of them, and where the answer goes.
+    pub ask: Option<(u64, std::sync::mpsc::Sender<bool>)>,
+    pub known: Vec<smooth_core::share::Known>,
+}
+impl Share {
+    pub fn busy(&self) -> bool {
+        self.moves.iter().any(|m| m.end.is_none())
+    }
+    pub fn asked(&self) -> Option<&Move> {
+        let id = self.ask.as_ref()?.0;
+        self.moves.iter().find(|m| m.id == id)
+    }
 }
 
 /// What winget knows.
@@ -457,6 +546,7 @@ pub struct State {
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
     pub programs: Programs,
+    pub share: Share,
     /// The last folders of the editor whose menu is open.
     pub folders: Vec<smooth_core::folders::Folder>,
     pub wallpaper: Option<Rc<Bitmap>>,
@@ -545,6 +635,7 @@ impl State {
             github: vec![],
             update: Update::default(),
             programs: Programs::default(),
+            share: Share::default(),
             folders: vec![],
             wallpaper: None,
             wallpapers: vec![],
