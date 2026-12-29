@@ -28,6 +28,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
         }
         What::Widget(i) => match i {
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
+            Island::Gpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 62.0 + 34.0 + TOP as f32 * 38.0),
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
@@ -73,21 +74,31 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
             big(ui, &mut a, v, tr("in use"));
-            top(ui, a, true);
+            top(ui, a, tr("Takes the most memory"), true);
         }
         Island::Cpu => {
             title(ui, &mut a, tr("Processor"), "");
-            let mut r = a.cut_top(80.0);
+            course(ui, &mut a, st.stats.cpu, &st.cpu);
+            top(ui, a, tr("Works the hardest"), false);
+        }
+        Island::Gpu => {
+            title(ui, &mut a, tr("Graphics card"), "");
+            let Some(v) = st.stats.gpu else {
+                return ui.empty(a, g::SCREEN, tr("Nothing to measure"), "");
+            };
+            course(ui, &mut a, v.load, &st.gpu);
+            let r = a.cut_top(50.0);
             a.cut_top(12.0);
             ui.card(r);
-            r = r.inset(14.0, 12.0);
-            ui.text(&percent(st.stats.cpu), r.cut_left(86.0), 26.0, 600, c.text);
-            let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-            while h.len() < 60 {
-                h.insert(0, 0.0);
-            }
-            ui.p.chart(r, &h, 2.0, load_color(&c, st.stats.cpu), true);
-            top(ui, a, false);
+            let mut q = r.inset(14.0, 9.0);
+            let mut t = q.cut_top(18.0);
+            ui.right(&format!("{} / {}", bytes(v.used), bytes(v.total)), t.cut_right(150.0), 12.5, 600, c.text);
+            ui.text(tr("Graphics memory"), t, 12.5, 400, c.dim);
+            let b = rect(q.x, q.bottom() - 6.0, q.w, 6.0);
+            let part = (v.used as f32 / v.total.max(1) as f32).min(1.0);
+            ui.p.fill(b, 3.0, c.track);
+            ui.p.fill(rect(b.x, b.y, (b.w * part).max(6.0), b.h), 3.0, load_color(&c, part));
+            top(ui, a, tr("Uses the card the most"), false);
         }
         Island::Network => {
             title(ui, &mut a, tr("Network"), if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name });
@@ -161,6 +172,20 @@ pub fn draw(ui: &mut Ui, w: &What) {
     }
 }
 
+/// A number, and how it got there.
+fn course(ui: &mut Ui, a: &mut Rect, now: f32, before: &std::collections::VecDeque<f32>) {
+    let c = ui.c;
+    let mut r = a.cut_top(80.0);
+    a.cut_top(12.0);
+    ui.card(r);
+    r = r.inset(14.0, 12.0);
+    ui.text(&percent(now), r.cut_left(86.0), 26.0, 600, c.text);
+    let mut h: Vec<f32> = before.iter().copied().collect();
+    while h.len() < 60 {
+        h.insert(0, 0.0);
+    }
+    ui.p.chart(r, &h, 2.0, load_color(&c, now), true);
+}
 fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     let c = ui.c;
     let r = a.cut_top(80.0);
@@ -180,9 +205,9 @@ fn share(v: f32) -> String {
     let s = if p < 9.95 { format!("{p:.1}") } else { format!("{p:.0}") };
     smooth_core::i18n::percent(if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s })
 }
-fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
+fn top(ui: &mut Ui, mut a: Rect, what: &str, memory: bool) {
     let (st, c) = (ui.st, ui.c);
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
+    ui.text(what, a.cut_top(28.0), 12.5, 600, c.dim);
     a.cut_top(6.0);
     for p in st.top.iter().take(TOP) {
         let mut r = a.cut_top(38.0);

@@ -128,6 +128,7 @@ pub enum Island {
     Apps,
     Memory,
     Cpu,
+    Gpu,
     Disk,
     Network,
     Ai,
@@ -145,7 +146,7 @@ pub enum Island {
 impl Island {
     /// Shows how busy the computer is.
     pub fn measures(self) -> bool {
-        matches!(self, Island::Disk | Island::Cpu | Island::Memory | Island::Network)
+        matches!(self, Island::Disk | Island::Cpu | Island::Gpu | Island::Memory | Island::Network)
     }
     pub const ALL: &'static [Island] = &[
         Island::Status,
@@ -153,6 +154,7 @@ impl Island {
         Island::Apps,
         Island::Memory,
         Island::Cpu,
+        Island::Gpu,
         Island::Disk,
         Island::Network,
         Island::Ai,
@@ -326,6 +328,8 @@ pub struct Alerts {
 #[serde(default)]
 pub struct Games {
     pub step_aside: bool,
+    /// Notifications wait until the game is over.
+    pub quiet: bool,
     pub exes: Vec<String>,
 }
 
@@ -440,7 +444,7 @@ impl Default for Alerts {
 }
 impl Default for Games {
     fn default() -> Self {
-        Self { step_aside: true, exes: vec![] }
+        Self { step_aside: true, quiet: true, exes: vec![] }
     }
 }
 /// Programs from package managers.

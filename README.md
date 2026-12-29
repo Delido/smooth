@@ -55,6 +55,9 @@ its file is, or uninstalls it.
 
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
+**Window layouts** remember where your windows are, under a name of your choice, and put them back there: from the menu of the bar, or by
+typing the name in the search. While a game fills the screen, notifications wait until it is over.
+
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
 quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
 this pace. The numbers come from what other programs keep on your computer: [T3 Code](https://github.com/pingdotgg/t3code)

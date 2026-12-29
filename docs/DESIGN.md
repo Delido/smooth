@@ -337,3 +337,12 @@ Every file is written next to the old one and then swapped in, so a power cut le
 - An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.
+
+## Games and window layouts
+
+A game counts as over five seconds after it has left the front, so a look at another window does not end the quiet.
+
+A layout (`layouts.json`) knows a window by its program and a hash of its title; the title itself is not written down. Windows with the same title go first,
+then the others of that program in the order they are in. A place on a screen that is not there is left out.
+
+The load of the graphics card is that of its busiest engine, as in Task Manager, from the performance counters of Windows. They are open only while something shows it.

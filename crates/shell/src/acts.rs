@@ -428,6 +428,19 @@ impl App {
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
             Act::LookForUpdate => self.look_for_update(),
+            Act::Keep(name) => self.keep_windows(name),
+            Act::Arrange(name) => {
+                self.close(false);
+                self.arrange(&name);
+            }
+            Act::Forget(name) => {
+                self.st.arrangements.retain(|a| a.name != name);
+                self.arrangements_changed();
+            }
+            Act::Notes => {
+                self.st.tab = Tab::Notes;
+                self.open(What::Home, Some(at.monitor), None);
+            }
             Act::Update => {
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
                     self.st.update.stage = Stage::Fetching(0.0);
@@ -604,6 +617,13 @@ impl App {
                     clear(self);
                     self.set_field(None);
                     self.set(|c| c.weather.town = Some(t));
+                }
+            }
+            Field::Arrangement => {
+                if !text.is_empty() {
+                    clear(self);
+                    self.set_field(None);
+                    self.keep_windows(Some(text));
                 }
             }
             Field::Calendar => {

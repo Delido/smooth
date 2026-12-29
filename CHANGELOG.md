@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.0
+
+### New
+
+- The graphics card on the bar: how busy it is and how much of its memory is in use. A click shows the last minutes and which programs use it the most.
+  It works with cards of any maker. Switch it on under Settings → Bar → Islands.
+- Window layouts: save where your windows are under a name, and put them back there later. Right click on the bar, type the name in the search, or look
+  under Settings → General. Programs that are closed are not started.
+- While a full-screen game runs, notifications wait, and afterwards the pill says how many there were. Login codes still come. If you want it as before, switch
+  it off under Settings → General → Games.
+
 ## 0.9.3
 
 ### New

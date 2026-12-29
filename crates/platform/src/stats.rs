@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use crate::gpu::{Gpu, Meter};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -31,10 +32,13 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// `None` while nothing shows it, or when there is no graphics card.
+    pub gpu: Option<Gpu>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub exe: String,
+    /// Of the processor, or of the graphics card.
     pub cpu: f32,
     pub memory: u64,
 }
@@ -49,6 +53,8 @@ pub struct Sampler {
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
     top_at: Option<Instant>,
+    /// `Some(None)`: there is nothing to measure.
+    gpu: Option<Option<Meter>>,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -64,7 +70,7 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+    pub fn sample(&mut self, disks: bool, disk_activity: bool, gpu: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -87,7 +93,13 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        let gpu = if gpu {
+            self.gpu.get_or_insert_with(Meter::new).as_mut().map(Meter::read)
+        } else {
+            self.gpu = None;
+            None
+        };
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up, gpu }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -107,6 +119,20 @@ impl Sampler {
         self.per_process.clear();
         self.process_total = 0;
         self.top_at = None;
+    }
+
+    /// The programs that use the graphics card the most, as of the last sample.
+    pub fn top_gpu(&self, n: usize) -> Vec<Process> {
+        let mut by_exe: HashMap<String, f32> = HashMap::new();
+        for (pid, v) in self.gpu.iter().flatten().flat_map(|m| &m.programs).filter(|p| *p.1 > 0.0005) {
+            if let Some(exe) = crate::util::process_path(*pid) {
+                *by_exe.entry(exe).or_default() += v;
+            }
+        }
+        let mut out: Vec<Process> = by_exe.into_iter().map(|(exe, cpu)| Process { exe, cpu: cpu.min(1.0), memory: 0 }).collect();
+        out.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then_with(|| a.exe.cmp(&b.exe)));
+        out.truncate(n);
+        out
     }
 
     /// The hungriest programs, processes of one program added together.
@@ -261,7 +287,7 @@ mod tests {
     fn sample_skips_disks_and_clears_drive_history_when_unused() {
         let mut s = Sampler::default();
         s.drives.insert(0, (10, 20));
-        let out = s.sample(false, false);
+        let out = s.sample(false, false, false);
         assert!(out.disks.is_empty());
         assert!(s.drives.is_empty());
     }

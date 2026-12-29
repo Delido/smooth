@@ -204,10 +204,18 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
 pub struct StatsAsk {
     pub disks: bool,
     pub disk_activity: bool,
-    pub top: Option<bool>,
+    pub gpu: bool,
+    pub top: Option<Of>,
+}
+/// What the list of the hungriest programs is about.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Of {
+    Memory,
+    Cpu,
+    Gpu,
 }
 
-/// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
+/// Measures the computer when asked.
 pub fn stats(link: &Link) -> Sender<StatsAsk> {
     let (tx, rx) = channel::<StatsAsk>();
     let link = link.clone();
@@ -217,9 +225,10 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
             while let Ok(next) = rx.try_recv() {
                 ask = next;
             }
-            let now = s.sample(ask.disks, ask.disk_activity);
+            let now = s.sample(ask.disks, ask.disk_activity, ask.gpu);
             let list = match ask.top {
-                Some(m) => Some(s.top(6, m)),
+                Some(Of::Gpu) => Some(s.top_gpu(6)),
+                Some(m) => Some(s.top(6, m == Of::Memory)),
                 None => {
                     s.clear_top();
                     None

@@ -93,6 +93,7 @@ fn detail(st: &State, i: Island) -> String {
     match i {
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
+        Island::Gpu => s.gpu.map_or(String::new(), |g| format!("{}, {}", percent(g.load), bytes(g.used))),
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
             DiskShows::Free => format!("{}: {}", d.letter, tr("{} free").replace("{}", &bytes(d.free))),
             DiskShows::Activity => format!("{}: {}", d.letter, tr("{} active").replace("{}", &percent(d.busy))),
@@ -132,6 +133,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                         To::Thread(id) => Act::Agent(id.clone()),
                         To::Update => Act::Open(What::Update),
                         To::Share => Act::Open(What::Share),
+                        To::Notes => Act::Notes,
                         To::File(p) => Act::Reveal(p.clone()),
                     },
                 )
@@ -147,6 +149,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         }),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
+        Island::Gpu => w("Graphics card"),
         Island::Disk => w("Disks"),
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
@@ -386,6 +389,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             if !small {
                 f.gap(6.0);
                 f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            }
+        }
+        Island::Gpu => {
+            let v = st.stats.gpu.unwrap_or_default();
+            gauge(f, v.load, g::SCREEN);
+            f.gap(if small { 5.0 } else { 8.0 });
+            f.sized(&percent(v.load), "88%", 13.0, 600, c.text);
+            if !small {
+                f.gap(6.0);
+                f.sized(&bytes(v.used), &bytes(v.total), 12.5, 400, c.dim);
             }
         }
         Island::Cpu => {

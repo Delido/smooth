@@ -219,7 +219,7 @@ impl App {
             }
         }
     }
-    fn say_to(&mut self, title: &str, body: &str, to: To) {
+    pub fn say_to(&mut self, title: &str, body: &str, to: To) {
         self.say(title, body);
         if let Some(t) = &mut self.st.toast {
             t.to = to;

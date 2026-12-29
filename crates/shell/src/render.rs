@@ -318,12 +318,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             return Some(vec![]);
         }
         "bar-meters" | "bar-meters-small" => {
-            st.cfg.bar.order = vec![Island::Disk, Island::Cpu, Island::Memory, Island::Network, Island::Pill, Island::Apps];
+            st.cfg.bar.order = vec![Island::Disk, Island::Cpu, Island::Gpu, Island::Memory, Island::Network, Island::Pill, Island::Apps];
             st.cfg.bar.small_meters = name == "bar-meters-small";
             return Some(vec![]);
         }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
+        "menu-bar" => What::Menu(Menu::Bar),
+        "menu-layouts" => What::Menu(Menu::Arrangements),
+        "menu-layout" => What::Menu(Menu::Arrangement("Work".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
         "welcome0" => What::Welcome(0),
@@ -730,7 +733,17 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
-    st.stats = os::stats::Stats { cpu: 0.41, mem_used: 27 * GB, mem_total: 32 * GB, disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)], down: 1.4e6, up: 9.2e4 };
+    st.stats = os::stats::Stats {
+        cpu: 0.41,
+        mem_used: 27 * GB,
+        mem_total: 32 * GB,
+        disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],
+        down: 1.4e6,
+        up: 9.2e4,
+        gpu: Some(os::gpu::Gpu { load: 0.36, used: 5 * GB, total: 12 * GB }),
+    };
+    st.gpu = (0..60).map(|i| 0.2 + 0.16 * (i as f32 * 0.21).sin().abs()).collect();
+    st.arrangements = [("Work", 5), ("Games", 2)].map(|(n, k)| smooth_core::arrange::Arrangement { name: n.into(), spots: vec![Default::default(); k] }).into();
     st.cpu = (0..60).map(|i| 0.25 + 0.2 * (i as f32 * 0.35).sin().abs() + if i % 13 == 0 { 0.25 } else { 0.0 }).collect();
     st.traffic = (0..60).map(|i| (6e5 + 5e5 * (i as f32 * 0.3).sin(), 1e5 + 8e4 * (i as f32 * 0.5).cos())).collect();
     st.top = [("explorer", 0.12, 900), ("notepad", 0.06, 420), ("regedit", 0.02, 300), ("write", 0.01, 210), ("hh", 0.01, 120), ("splwow64", 0.0, 80)]

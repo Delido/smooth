@@ -144,6 +144,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
         }
     }
+    for a in &st.arrangements {
+        if let Some(s) = search::score(q, &a.name) {
+            v.push(hit(&a.name, tr("Put the windows back"), IconRef::Glyph(g::WINDOW), tr("Window layout"), Act::Arrange(a.name.clone()), s - 20));
+        }
+    }
     for (name, url, glyph) in PAGES {
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
             v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));

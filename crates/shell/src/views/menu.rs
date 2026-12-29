@@ -106,6 +106,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
+                i(g::WINDOW, tr("Window layouts"), Act::Open(What::Menu(Menu::Arrangements))),
                 None,
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
@@ -118,6 +119,21 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::Arrangements => {
+            let mut v: Vec<_> = st.arrangements.iter().map(|a| i(g::WINDOW, &a.name, Act::Arrange(a.name.clone()))).collect();
+            if !v.is_empty() {
+                v.push(None);
+            }
+            v.push(i(g::ADD, tr("Save the windows as they are"), Act::Keep(None)));
+            v.push(i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))));
+            v
+        }
+        Menu::Arrangement(name) => vec![
+            i(g::WINDOW, tr("Put the windows back"), Act::Arrange(name.clone())),
+            i(g::REFRESH, tr("Replace with the windows as they are"), Act::Keep(Some(name.clone()))),
+            None,
+            bad(g::DELETE, tr("Delete"), Act::Forget(name.clone())),
+        ],
         Menu::Language => {
             let now = st.cfg.general.language.as_str();
             let line = |code: &str, label: &str| {

@@ -73,6 +73,9 @@ pub enum Menu {
     Power,
     /// The languages to choose from.
     Language,
+    /// Arrangements of windows, and what can be done with one of them.
+    Arrangements,
+    Arrangement(String),
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
@@ -128,6 +131,8 @@ pub enum Field {
     Clips,
     /// The search for programs to install.
     Programs,
+    /// The name for an arrangement of windows.
+    Arrangement,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -268,6 +273,13 @@ pub enum Act {
     LookForUpdate,
     Update,
     ColorPicker,
+    /// Remember how the windows stand, under this name or a new one.
+    Keep(Option<String>),
+    /// Put them back like that.
+    Arrange(String),
+    Forget(String),
+    /// The list of notifications.
+    Notes,
     Quit,
     RestartExplorer,
 }
@@ -320,6 +332,8 @@ pub enum To {
     Thread(String),
     Update,
     Share,
+    /// The list of notifications.
+    Notes,
     /// Something that has arrived.
     File(String),
 }
@@ -561,6 +575,7 @@ pub struct State {
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
 
@@ -592,6 +607,7 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    pub arrangements: Vec<smooth_core::arrange::Arrangement>,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -654,6 +670,7 @@ impl State {
             in_use: Default::default(),
             stats: Default::default(),
             cpu: Default::default(),
+            gpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
             notes: vec![],
@@ -680,6 +697,7 @@ impl State {
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
+            arrangements: vec![],
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),

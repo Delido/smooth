@@ -187,6 +187,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Apps => tr("Apps"),
         Island::Memory => tr("Memory"),
         Island::Cpu => tr("Processor"),
+        Island::Gpu => tr("Graphics card"),
         Island::Disk => tr("Disks"),
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
@@ -239,7 +240,17 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.section(tr("Games"));
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.toggle(tr("Hold notifications back"), tr("Afterwards the pill says how many there were. Login codes still come"), cfg.games.quiet, |c| c.games.quiet ^= true);
+            l.section(tr("Window layouts"));
+            l.note(tr("Remembers where your windows are and puts them back there. Also in the menu of the bar, and in the search by name."));
+            let label = tr("Options");
+            let wide = l.ui.p.measure(label, 13.0, 600);
+            for a in &st.arrangements {
+                l.select(&a.name, &plural(a.spots.len() as u64, "window", "windows"), label, wide, Menu::Arrangement(a.name.clone()));
+            }
+            l.field(tr("Save the windows as they are"), tr("Type a name and press Enter"), Field::Arrangement, tr("Work"));
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -305,7 +316,7 @@ fn rows(l: &mut List, p: Page) {
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
             if cfg.bar.order.iter().any(|i| i.measures()) {
-                l.toggle(tr("Compact readings"), tr("Disk, processor, memory and network show only their numbers"), cfg.bar.small_meters, |c| c.bar.small_meters ^= true);
+                l.toggle(tr("Compact readings"), tr("Only the numbers, without words and curves"), cfg.bar.small_meters, |c| c.bar.small_meters ^= true);
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));

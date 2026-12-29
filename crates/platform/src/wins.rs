@@ -355,6 +355,53 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         true
     }
 }
+impl Landing {
+    /// A place that was remembered.
+    pub fn at(place: Rect, maximized: bool) -> Landing {
+        Landing { monitor: 0, seen: place, place, maximized }
+    }
+}
+/// Where a window belongs in an arrangement: its place, and whether it is maximised there. Not for one that is minimised
+/// or fills the screen, as a game does.
+pub fn stands(h: isize) -> Option<(Rect, bool)> {
+    unsafe {
+        let w = hwnd(h);
+        if !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() || fullscreen(h).is_some() {
+            return None;
+        }
+        if !IsZoomed(w).as_bool() {
+            let mut r = RECT::default();
+            GetWindowRect(w, &mut r).ok()?;
+            return Some((from(r), false));
+        }
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(w, &mut p).ok()?;
+        let here = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+        let mut r = from(p.rcNormalPosition);
+        // It is maximised on the screen its usual place is on, so that has to be this one.
+        if MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST) != here {
+            let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if GetMonitorInfoW(here, &mut i).as_bool() {
+                (r.x, r.y) = (i.rcWork.left as f32, i.rcWork.top as f32);
+            }
+        }
+        Some((r, true))
+    }
+}
+/// Would a window there be seen? Not if its screen is gone.
+pub fn on_a_screen(r: Rect) -> bool {
+    let r = RECT { left: r.x as i32, top: r.y as i32, right: r.right() as i32, bottom: r.bottom() as i32 };
+    unsafe { !MonitorFromRect(&r, MONITOR_DEFAULTTONULL).is_invalid() }
+}
+/// What names the program of a window from one start to the next.
+pub fn program(h: isize) -> String {
+    let o = owner_of(hwnd(h));
+    if o.aumid.is_empty() {
+        o.exe
+    } else {
+        o.aumid
+    }
+}
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }
@@ -780,6 +827,44 @@ mod tests {
         };
         assert_eq!(seen(WS_POPUP), (false, false));
         assert_eq!(seen(WS_OVERLAPPEDWINDOW), (false, true), "a usual window comes back");
+    }
+    /// Moved away, maximised or minimised: it goes back to where it was.
+    #[test]
+    #[ignore]
+    fn a_window_goes_back_to_its_place() {
+        unsafe {
+            let wait = || {
+                let mut m = MSG::default();
+                for _ in 0..40 {
+                    while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                        DispatchMessageW(&m);
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            };
+            let h = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, w!("Static"), w!("smooth test"), WS_OVERLAPPEDWINDOW, 200, 150, 420, 300, None, None, None, None).unwrap();
+            let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            let n = id(h);
+            let was = stands(n).unwrap();
+            assert!(!was.1 && on_a_screen(was.0) && mains().contains(&n));
+            type Change = fn(HWND);
+            let changes: [Change; 3] =
+                [|h| SetWindowPos(h, None, 600, 400, 300, 200, SWP_NOZORDER | SWP_NOACTIVATE).unwrap(), |h| _ = ShowWindow(h, SW_MAXIMIZE), |h| _ = ShowWindow(h, SW_SHOWMINNOACTIVE)];
+            for change in changes {
+                change(h);
+                wait();
+                assert_ne!(stands(n), Some(was));
+                assert!(move_to(n, &Landing::at(was.0, was.1)));
+                wait();
+                assert_eq!(stands(n), Some(was));
+            }
+            // And one that was maximised.
+            assert!(move_to(n, &Landing::at(was.0, true)));
+            wait();
+            assert_eq!(stands(n), Some((was.0, true)));
+            let _ = DestroyWindow(h);
+            assert!(!on_a_screen(smooth_core::rect(-30000.0, -30000.0, 10.0, 10.0)));
+        }
     }
     #[test]
     fn click_through_and_overlay_styles() {

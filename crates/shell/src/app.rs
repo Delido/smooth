@@ -84,6 +84,8 @@ pub enum Tick {
     Save,
     Restyle,
     Display,
+    /// The game has not come back, so it is over.
+    Played,
     /// Windows that slid away while there was no bar go back.
     Places,
     Trim,
@@ -212,6 +214,10 @@ pub struct App {
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
+    /// A game is in front, whether or not the bar steps aside for it.
+    playing: bool,
+    /// Since a game was started: how many notifications it has held back.
+    session: Option<u64>,
     visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
@@ -274,6 +280,7 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
+        st.arrangements = store::load(&file("layouts.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
@@ -328,6 +335,8 @@ impl App {
             reached: vec![],
             revealed: None,
             game: false,
+            playing: false,
+            session: None,
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
@@ -592,12 +601,15 @@ impl App {
                 };
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
+                let gpu_bar = bar && self.st.cfg.bar.order.contains(&Island::Gpu);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                    gpu: widget == Some(Island::Gpu) || gpu_bar,
                     top: match widget {
-                        Some(Island::Memory) => Some(true),
-                        Some(Island::Cpu) => Some(false),
+                        Some(Island::Memory) => Some(jobs::Of::Memory),
+                        Some(Island::Cpu) => Some(jobs::Of::Cpu),
+                        Some(Island::Gpu) => Some(jobs::Of::Gpu),
                         _ => None,
                     },
                 };
@@ -639,6 +651,7 @@ impl App {
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Places => self.put_back(),
+            Tick::Played => self.played(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -1047,6 +1060,13 @@ impl App {
             Msg::Stats(s, top) => {
                 st.cpu.push_back(s.cpu);
                 st.traffic.push_back((s.down as f32, s.up as f32));
+                match s.gpu {
+                    Some(g) => st.gpu.push_back(g.load),
+                    None => st.gpu.clear(),
+                }
+                while st.gpu.len() > 60 {
+                    st.gpu.pop_front();
+                }
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
                 }
@@ -1516,8 +1536,18 @@ impl App {
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
-        let front_is_shell_overlay = self.game && !front_is_game && wins::shell_overlay(front);
-        let game = step_aside_game(self.st.cfg.games.step_aside, self.game, !covered.is_empty(), front_is_game, front_is_shell_overlay);
+        let front_is_shell_overlay = self.playing && !front_is_game && wins::shell_overlay(front);
+        let playing = step_aside_game(true, self.playing, !covered.is_empty(), front_is_game, front_is_shell_overlay);
+        if playing != self.playing {
+            self.playing = playing;
+            if playing {
+                self.play();
+            } else {
+                // Somebody who only looks something up is back in a moment.
+                self.later(Tick::Played, 5000);
+            }
+        }
+        let game = playing && self.st.cfg.games.step_aside;
         if game != self.game {
             self.game = game;
             if game {
@@ -1547,6 +1577,23 @@ impl App {
             self.close(false);
         }
         self.aside();
+    }
+    /// A game has come to the front.
+    fn play(&mut self) {
+        self.cancel(Tick::Played);
+        if self.session.is_none() {
+            self.session = Some(0);
+        }
+    }
+    fn played(&mut self) {
+        if self.playing {
+            return;
+        }
+        let Some(missed) = self.session.take() else { return };
+        // Whoever wants quiet anyway does not want to hear of this either.
+        if missed > 0 && !self.quiet() {
+            self.say_to(tr("While you played"), &smooth_core::i18n::plural(missed, "notification", "notifications"), To::Notes);
+        }
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
@@ -1784,7 +1831,7 @@ impl App {
                 self.st.screen_day = 0;
                 self.screen_time();
             }
-            What::Widget(Island::Memory | Island::Cpu | Island::Disk | Island::Network) => {
+            What::Widget(Island::Memory | Island::Cpu | Island::Gpu | Island::Disk | Island::Network) => {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
@@ -1893,7 +1940,10 @@ impl App {
         self.dirty |= topic::NOTES;
     }
     pub fn quiet(&self) -> bool {
-        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
+        self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none()) || self.holds_back()
+    }
+    fn holds_back(&self) -> bool {
+        self.session.is_some() && self.st.cfg.games.quiet
     }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
@@ -1918,6 +1968,9 @@ impl App {
                 self.dirty |= topic::PILL;
                 return;
             }
+        }
+        if self.st.cfg.alerts.in_pill && self.holds_back() {
+            self.session = self.session.map(|n| n + 1);
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
@@ -2139,6 +2192,58 @@ impl App {
             }
             self.say_update(&tr("Smooth {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
+    }
+    pub fn keep_windows(&mut self, name: Option<String>) {
+        use smooth_core::arrange::{free_name, hash, keep, Arrangement, Spot};
+        let spot = |h: isize| {
+            let (r, maximized) = wins::stands(h).filter(|_| wins::pid(util::hwnd(h)) != std::process::id())?;
+            Some(Spot { app: wins::program(h), title: hash(&wins::title(h)), x: r.x as i32, y: r.y as i32, w: r.w as i32, h: r.h as i32, maximized })
+        };
+        let spots: Vec<Spot> = wins::mains().into_iter().filter_map(spot).filter(|s| !s.app.is_empty()).collect();
+        if spots.is_empty() {
+            return self.say(tr("There are no windows to remember"), "");
+        }
+        let name = name.unwrap_or_else(|| free_name(&self.st.arrangements, tr("Layout {}")));
+        let n = spots.len() as u64;
+        keep(&mut self.st.arrangements, Arrangement { name: name.clone(), spots });
+        if self.arrangements_changed() {
+            self.say(&tr("“{}” is saved").replace("{}", &name), &smooth_core::i18n::plural(n, "window", "windows"));
+        }
+    }
+    pub fn arrangements_changed(&mut self) -> bool {
+        self.dirty |= topic::VIEW;
+        let r = store::save(&file("layouts.json"), &self.st.arrangements);
+        if let Err(e) = &r {
+            self.say(tr("That could not be saved"), &e.to_string());
+        }
+        r.is_ok()
+    }
+    /// Put the windows where they were when this was saved. Programs that are not running stay that way.
+    pub fn arrange(&mut self, name: &str) {
+        use smooth_core::arrange::{assign, hash};
+        let Some(a) = self.st.arrangements.iter().find(|a| a.name == name) else { return };
+        let open = wins::mains();
+        let known: Vec<(String, u64)> = open.iter().map(|h| (wins::program(*h), hash(&wins::title(*h)))).collect();
+        let (mut there, mut lost) = (0, 0);
+        for (w, s) in assign(&a.spots, &known) {
+            let s = &a.spots[s];
+            let place = smooth_core::rect(s.x as f32, s.y as f32, s.w as f32, s.h as f32);
+            let right = wins::stands(open[w]) == Some((place, s.maximized));
+            if right || wins::on_a_screen(place) && wins::move_to(open[w], &wins::Landing::at(place, s.maximized)) {
+                there += 1;
+            } else {
+                lost += 1;
+            }
+        }
+        if there + lost == 0 {
+            return self.say(name, tr("None of its programs are open"));
+        }
+        let mut body = smooth_core::i18n::plural(there, "window", "windows");
+        if lost > 0 {
+            // Those of an administrator, or on a screen that is not there.
+            body += &format!(" · {}", tr("Could not be moved: {}").replace("{}", &lost.to_string()));
+        }
+        self.say(&tr("“{}” is back").replace("{}", name), &body);
     }
     fn put_back(&mut self) {
         let f = file("places.json");
