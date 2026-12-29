@@ -216,7 +216,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Menu(Menu::App("Notes".into()))
         }
         "programs" | "programs-search" | "programs-installed" | "programs-menu" | "programs-empty" | "programs-trouble" | "programs-bar" => {
-            let of = |from, name: &str, id: &str, version: &str, newer: &str| Package { from, name: name.into(), id: id.into(), version: version.into(), newer: newer.into() };
+            let of = |from, name: &str, id: &str, version: &str, newer: &str| Package { from, name: name.into(), id: id.into(), version: version.into(), newer: newer.into(), ..Package::default() };
             let p = |name: &str, id: &str, version: &str, newer: &str| of(Source::Winget, name, id, version, newer);
             let all = &mut st.programs;
             (all.sources, all.looked) = (vec![Source::Winget, Source::PowerShell, Source::Npm, Source::Pip, Source::Dotnet], Some(std::time::Instant::now()));

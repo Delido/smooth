@@ -518,7 +518,7 @@ fn rows(l: &mut List, p: Page) {
                     tr("{} does not answer").replace("{}", s.name())
                 } else if on && p.looked.is_some() && !p.sources.contains(&s) && !p.asking() {
                     tr("Not on this computer").into()
-                } else if s == Source::Pip {
+                } else if !s.searches() {
                     tr("Has no search, so type the exact name").into()
                 } else {
                     String::new()

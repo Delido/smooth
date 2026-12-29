@@ -176,6 +176,13 @@ pub fn uninstall(r: &Remove) -> std::result::Result<bool, String> {
     }
 }
 
+/// The full name of the installed package of this family.
+pub fn full_name(family: &str) -> Option<String> {
+    use windows::Management::Deployment::PackageManager;
+    let all = PackageManager::new().ok()?.FindPackagesByUserSecurityIdPackageFamilyName(&HSTRING::new(), &HSTRING::from(family)).ok()?;
+    all.into_iter().next().and_then(|p| Some(p.Id().ok()?.FullName().ok()?.to_string()))
+}
+
 const STEAM: &str = "steam://rungameid/";
 fn steam_libs() -> Vec<PathBuf> {
     use smooth_core::feeds::vdf;
@@ -558,6 +565,15 @@ pub fn watch(post: Post<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_package_of_a_family() {
+        assert_eq!(full_name("Smooth.NoSuchThing_8wekyb3d8bbwe"), None);
+        assert_eq!(full_name("XPDM5VSMTKQLBJ"), None, "a program, not a package");
+        // Not every Windows has the Store.
+        let store = full_name("Microsoft.WindowsStore_8wekyb3d8bbwe");
+        println!("{store:?}");
+        assert!(store.is_none_or(|n| n.starts_with("Microsoft.WindowsStore_") && n.ends_with("__8wekyb3d8bbwe")));
+    }
     #[test]
     fn a_shortcut_with_arguments_does_not_own_the_program() {
         let a = |n: &str, t: &str| App { id: n.into(), name: n.into(), target: t.into(), ..Default::default() };

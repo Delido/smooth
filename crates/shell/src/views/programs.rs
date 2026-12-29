@@ -23,7 +23,9 @@ fn shelf(st: &State) -> Vec<&Package> {
     let q = query(st).to_lowercase();
     match p.shelf {
         Shelf::Updates => st.outdated().collect(),
-        Shelf::Installed => p.installed.iter().filter(|x| q.is_empty() || x.name.to_lowercase().contains(&q) || x.id.to_lowercase().contains(&q)).collect(),
+        Shelf::Installed => {
+            p.installed.iter().filter(|x| !Programs::twice(&p.installed, x)).filter(|x| q.is_empty() || x.name.to_lowercase().contains(&q) || x.id.to_lowercase().contains(&q)).collect()
+        }
         Shelf::New if p.query == query(st) => p.found.iter().collect(),
         Shelf::New => vec![],
     }
@@ -70,7 +72,7 @@ pub fn draw(ui: &mut Ui) {
     let all = shelf(st);
     let from: Vec<Source> = Source::ALL.into_iter().filter(|s| p.only == Some(*s) || all.iter().any(|p| p.from == *s)).collect();
     if from.len() > 1 || p.only.is_some() {
-        chips(ui, a.cut_top(CHIPS), &from);
+        chips(ui, &mut a, &from);
     }
     // Those that are slow or do not answer at all, while the others are there already.
     let waits: Vec<Source> = match (p.shelf, &p.searching) {
@@ -105,16 +107,17 @@ pub fn draw(ui: &mut Ui) {
     }
 }
 
-/// Where things come from, to choose one of them.
-fn chips(ui: &mut Ui, r: Rect, from: &[Source]) {
+/// Where things come from, to choose one of them. Those that do not fit go on in another line.
+fn chips(ui: &mut Ui, a: &mut Rect, from: &[Source]) {
     let c = ui.c;
-    let mut r = r.inset(0.0, 5.0);
     let only = ui.st.programs.only;
+    let mut r = a.cut_top(CHIPS).inset(0.0, 5.0);
+    let full = r.w;
     for s in std::iter::once(None).chain(from.iter().map(|s| Some(*s))) {
         let label = s.map_or(tr("All"), Source::name);
         let w = ui.p.measure(label, 12.0, 600) + 22.0;
-        if w > r.w {
-            break;
+        if w > r.w && r.w < full {
+            r = a.cut_top(CHIPS - 5.0).inset(0.0, 2.5);
         }
         let (q, on) = (r.cut_left(w), s == only);
         r.cut_left(5.0);
@@ -140,6 +143,10 @@ pub fn choice(st: &State, p: &Package) -> Option<(Do, Package)> {
         None if Programs::same(&all.installed, p).is_some() => None,
         None => Some((Do::Install, p.clone())),
     }
+}
+/// Not every source knows everything.
+fn parts(v: &[&str]) -> String {
+    v.iter().copied().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 fn row(ui: &mut Ui, p: &Package, r: Rect) {
     let (st, c) = (ui.st, ui.c);
@@ -192,9 +199,9 @@ fn row(ui: &mut Ui, p: &Package, r: Rect) {
     let (sub, col) = match (step, newer) {
         (Some(Step::Failed(e)), _) => (e.clone(), c.bad),
         (Some(Step::Restart), _) => (tr("Restart Windows to finish").into(), c.warn),
-        (_, Some(u)) => (format!("{} · {} → {}", p.from.name(), u.version, u.newer), c.dim),
-        _ if p.id == p.name => (format!("{} · {}", p.from.name(), p.version), c.dim),
-        _ => (format!("{} · {} · {}", p.from.name(), p.version, p.id), c.dim),
+        (_, Some(u)) => (parts(&[p.from.name(), &[&*u.version, &*u.newer].into_iter().filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" → ")]), c.dim),
+        _ if p.id == p.name => (parts(&[p.from.name(), &p.version]), c.dim),
+        _ => (parts(&[p.from.name(), &p.version, &p.id]), c.dim),
     };
     ui.text(&p.name, rect(q.x, r.cy() - 19.0, q.w, 20.0), 13.5, 600, c.text);
     ui.text(&sub, rect(q.x, r.cy() + 1.0, q.w, 17.0), 11.5, 400, col);

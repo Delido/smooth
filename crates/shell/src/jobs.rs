@@ -356,7 +356,8 @@ pub enum News {
 fn program(from: Source) -> Option<PathBuf> {
     let var = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").iter().flat_map(std::env::split_paths).collect();
-    dirs.extend(var("USERPROFILE").into_iter().flat_map(|h| [h.join(r".cargo\bin"), h.join(r"scoop\shims")]));
+    dirs.extend(var("USERPROFILE").into_iter().flat_map(|h| [h.join(r".cargo\bin"), h.join(r"scoop\shims"), h.join(r".bun\bin"), h.join(r".local\bin")]));
+    dirs.extend(var("VCPKG_ROOT"));
     dirs.extend(var("ProgramData").map(|p| p.join(r"chocolatey\bin")));
     dirs.retain(|d| d.is_absolute());
     // What comes from the Store is a link that cannot be followed, so it is enough that it is there.
@@ -375,7 +376,7 @@ fn run(from: Source, args: &[String], package: &str, limit: Option<Duration>) ->
     let mut c = Command::new(program(from)?);
     // Some look around in the folder they are started in, and ours has nothing for them.
     c.args(args).current_dir(data_dir()).env("SMOOTH_PACKAGE", package);
-    c.envs([("NO_COLOR", "1"), ("PYTHONUTF8", "1"), ("DOTNET_NOLOGO", "1"), ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("NPM_CONFIG_UPDATE_NOTIFIER", "false")]);
+    c.envs([("NO_COLOR", "1"), ("PYTHONUTF8", "1"), ("DOTNET_NOLOGO", "1"), ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"), ("NPM_CONFIG_UPDATE_NOTIFIER", "false"), ("VCPKG_DISABLE_METRICS", "1")]);
     c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
     let mut child = c.spawn().ok()?;
     fn all(mut r: impl Read + Send + 'static) -> Receiver<String> {
@@ -400,8 +401,9 @@ fn run(from: Source, args: &[String], package: &str, limit: Option<Duration>) ->
     let code = child.wait().ok()?.code().unwrap_or(-1);
     Some((code, out, err.recv_timeout(Duration::from_secs(1)).unwrap_or_default()))
 }
+/// What it said. uv tells everything but its lists where others only complain.
 fn answer(from: Source, args: &[String], package: &str) -> Option<String> {
-    run(from, args, package, Some(PATIENCE)).filter(|r| packages::answered(from, r.0)).map(|r| r.1)
+    run(from, args, package, Some(PATIENCE)).filter(|r| packages::answered(from, r.0)).map(|(_, out, err)| if from == Source::Uv { out + "\n" + &err } else { out })
 }
 fn state(from: Source) -> Option<(Vec<Package>, Vec<Package>)> {
     let out: Option<Vec<String>> = packages::questions(from).iter().map(|q| answer(from, q, "")).collect();
@@ -449,14 +451,19 @@ fn for_admins(from: Source) -> bool {
     from == Source::Choco && !everybody.is_empty() && program(from).is_some_and(|p| p.to_string_lossy().to_lowercase().starts_with(&everybody))
 }
 fn carry_out(what: Do, p: &Package) -> Step {
+    if (what, p.from) == (Do::Remove, Source::Store) {
+        if let Some(full) = os::apps::full_name(&p.id) {
+            return os::apps::uninstall(&Remove::Package(full)).map_or_else(Step::Failed, |_| Step::Done);
+        }
+    }
     let args = packages::command(what, p);
     if for_admins(p.from) {
         // These are plain words, see `Source::sound`.
         let code = program(p.from).and_then(|exe| util::run_as_admin(&exe, &args.join(" ")));
         return code.map_or_else(|| Step::Failed(tr("Windows did not allow it").into()), |c| packages::outcome(p.from, c, ""));
     }
-    match run(p.from, &args, &p.id, None) {
-        Some((code, out, err)) => packages::outcome(p.from, code, &if p.from == Source::Winget { out } else { out + "\n" + &err }),
+    match run(packages::by(what, p.from), &args, &p.id, None) {
+        Some((code, out, err)) => packages::outcome(p.from, code, &if matches!(p.from, Source::Winget | Source::Store) { out } else { out + "\n" + &err }),
         None => Step::Failed(tr("{} does not answer").replace("{}", p.from.name())),
     }
 }
@@ -471,7 +478,7 @@ pub fn change(link: &Link, what: Do, list: Vec<Package>) {
         }
         let link = link.clone();
         thread("packages", move || {
-            let turn = if from == Source::Choco { Source::Winget } else { from };
+            let turn = if matches!(from, Source::Choco | Source::Store) { Source::Winget } else { from };
             for p in mine {
                 let _turn = TURNS[turn as usize].lock().unwrap_or_else(|e| e.into_inner());
                 link.send(Msg::Packages(News::Step(what, p.clone(), Step::Running)));
@@ -743,21 +750,27 @@ mod tests {
         println!("{}", app.target);
         assert!(std::path::Path::new(&app.target).is_file());
     }
-    /// Installs and removes something small, in a folder that npm is told to use instead of the real one, and asks the others
-    /// for what does not exist. Set `NPM_CONFIG_PREFIX` to that folder.
+    /// Installs and removes something small, in folders that npm, Bun and uv are told to use instead of the real ones, and asks
+    /// the others for what does not exist. Set `NPM_CONFIG_PREFIX`, `BUN_INSTALL` and `UV_TOOL_DIR` to those folders.
     #[test]
     #[ignore]
     fn installs_and_removes() {
-        assert!(std::env::var_os("NPM_CONFIG_PREFIX").is_some(), "this would change the real one");
-        let p = |from, id: &str, version: &str| Package { from, name: id.into(), id: id.into(), version: version.into(), newer: String::new() };
-        let small = p(Source::Npm, "semver", "");
-        assert_eq!(carry_out(Do::Install, &small), Step::Done);
-        assert!(state(Source::Npm).unwrap().1.iter().any(|p| p.id == "semver"));
-        assert_eq!(carry_out(Do::Update, &small), Step::Done);
-        assert_eq!(carry_out(Do::Remove, &small), Step::Done);
-        assert!(!state(Source::Npm).unwrap().1.iter().any(|p| p.id == "semver"));
+        let p = |from, id: &str, version: &str| Package { from, name: id.into(), id: id.into(), version: version.into(), ..Package::default() };
+        for (from, folder, id) in [(Source::Npm, "NPM_CONFIG_PREFIX", "semver"), (Source::Bun, "BUN_INSTALL", "semver"), (Source::Uv, "UV_TOOL_DIR", "pycowsay")] {
+            assert!(std::env::var_os(folder).is_some(), "this would change the real one");
+            if program(from).is_none() {
+                continue;
+            }
+            let small = p(from, id, "");
+            assert_eq!(carry_out(Do::Install, &small), Step::Done);
+            assert!(state(from).unwrap().1.iter().any(|p| p.id == id));
+            assert_eq!(carry_out(Do::Update, &small), Step::Done);
+            assert_eq!(carry_out(Do::Remove, &small), Step::Done);
+            assert!(!state(from).unwrap().1.iter().any(|p| p.id == id));
+        }
         std::thread::scope(|s| {
-            for from in [Source::Winget, Source::PowerShell, Source::Npm, Source::Pip, Source::Dotnet, Source::Cargo] {
+            // The Store takes whatever comes close to a name, and Chocolatey asks for an administrator.
+            for from in Source::ALL.into_iter().filter(|s| !matches!(s, Source::Choco | Source::Store) && program(*s).is_some()) {
                 s.spawn(move || {
                     let end = carry_out(Do::Install, &p(from, "smooth-no-such-thing-4711", ""));
                     println!("{}: {end:?}", from.name());

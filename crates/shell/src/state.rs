@@ -460,6 +460,10 @@ impl Programs {
             l.retain(|p| !gone(p));
         }
     }
+    /// winget knows some apps of the Store as well. Then they are its business.
+    pub fn twice(list: &[Package], p: &Package) -> bool {
+        p.from == Source::Store && list.iter().any(|x| x.from == Source::Winget && x.name.eq_ignore_ascii_case(&p.name))
+    }
     pub fn same<'a>(list: &'a [Package], p: &Package) -> Option<&'a Package> {
         list.iter().find(|x| x.from == p.from && x.id.eq_ignore_ascii_case(&p.id))
     }
@@ -753,7 +757,7 @@ impl State {
     }
     /// Updates for programs, without those nobody wants to hear about.
     pub fn outdated(&self) -> impl Iterator<Item = &Package> {
-        self.programs.updates.iter().filter(|p| !self.cfg.packages.ignored.contains(&p.key()))
+        self.programs.updates.iter().filter(|p| !self.cfg.packages.ignored.contains(&p.key()) && !Programs::twice(&self.programs.updates, p))
     }
     /// Those that can still be made with one click.
     pub fn open_updates(&self) -> impl Iterator<Item = &Package> {

@@ -59,7 +59,7 @@ fn packages(out: &str, newer: bool) -> Vec<Package> {
     let mut v: Vec<Package> = vec![];
     for mut r in rows(out).into_iter().filter(|r| r.len() >= if newer { 4 } else { 3 }) {
         let mut take = |i: usize| std::mem::take(&mut r[i]);
-        let p = Package { from: Source::Winget, name: take(0), id: take(1), version: take(2), newer: if newer { take(3) } else { String::new() } };
+        let p = Package { from: Source::Winget, name: take(0), id: take(1), version: take(2), newer: if newer { take(3) } else { String::new() }, ..Package::default() };
         if !p.name.is_empty() && sound(&p.id) && !p.version.is_empty() && (!newer || !p.newer.is_empty()) && !v.iter().any(|x| x.id == p.id) {
             v.push(p);
         }
@@ -87,7 +87,7 @@ OpenAL CreativeTechnology.OpenAL Unknown 1.1       winget\r
 1 Aktualisierungen verfügbar.\r
 ";
     fn p(name: &str, id: &str, version: &str, newer: &str) -> Package {
-        Package { from: Source::Winget, name: name.into(), id: id.into(), version: version.into(), newer: newer.into() }
+        Package { from: Source::Winget, name: name.into(), id: id.into(), version: version.into(), newer: newer.into(), ..Package::default() }
     }
 
     #[test]

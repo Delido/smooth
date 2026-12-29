@@ -254,9 +254,15 @@ half an hour. All sources are asked at the same time and each answers when it is
 or to where that source was before: nothing may move away from under the pointer.
 
 winget prints tables for people, in the language of Windows, and has no other output for `upgrade`, `search` and `list`. `core/winget.rs` reads them by
-where the columns are, never by words; the tables of .NET are like that too. Only its source `winget` is used, because the Store updates its apps by itself.
+where the columns are, never by words; the tables of .NET are like that too. Only its source `winget` is used.
+For the Store there is its own program, `store.exe`, which answers in JSON and knows many more of its apps than winget does. What both know is only shown for
+winget. It cannot remove anything, so Windows removes packages itself and winget the rest. An app is known by the family of its package, as that is all that
+is said about installed ones, but it is installed by the id of the product.
 What has no known version is not offered. .NET and cargo do not say what is out of date, so the newest version of each tool is looked up. pip only lists what
 nothing else depends on: updating the rest by itself breaks what needs it.
+Bun, pip and uv have no search and are asked for the exact name. uv does so by pretending to install it, and only from finished packages: anything else could run
+code of a stranger while somebody is still typing. Tools of uv that were installed with an upper limit are not offered, as an update would do nothing.
+vcpkg compares with the ports in its folder. That is a repository of the user, so Smooth does not update it.
 
 Ids become part of a command, so `Source::sound` lets only plain ones through. PowerShell gets them in a variable of the environment and never in its script.
 Things are installed one after the other in each source, without questions (licences count as accepted). Windows itself still asks for administrator rights;

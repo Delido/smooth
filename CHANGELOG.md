@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.0
+
+### New
+
+- The list of programs knows five more sources: the Microsoft Store, Windows PowerShell 5.1, Bun, uv and vcpkg. As before, only what is on your computer is
+  asked, and each can be switched off under Settings → Programs.
+- PowerShell 7 and the Windows PowerShell that is part of Windows are now two sources, because each has modules of its own. Until now only one of them was asked.
+- Tools you installed with uv in a fixed version stay as they are and are not offered as updates.
+- vcpkg compares with your own copy of its ports. Run `git pull` in its folder to hear about newer ones.
+
 ## 0.10.0
 
 ### New
