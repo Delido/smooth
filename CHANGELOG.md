@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.3
+
+### New
+
+- Compact readings, under Settings → Bar → Islands: disk, processor, memory and network show only their numbers and take up much less of the bar. The rest
+  is there when you point at them.
+
+### Fixed
+
+- TaskBarHero and similar overlays no longer show up among the open apps whenever the pointer is on them.
+
 ## 0.9.2
 
 ### Fixed

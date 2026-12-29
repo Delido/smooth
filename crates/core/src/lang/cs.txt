@@ -618,3 +618,5 @@ Where programs come from = Odkud programy pocházejí
 Not on this computer = Není v tomto počítači
 Has no search, so type the exact name = Neumí hledat, zadejte přesný název
 Ignored updates = Ignorované aktualizace
+Compact readings = Kompaktní údaje
+Disk, processor, memory and network show only their numbers = Disk, procesor, paměť a síť ukazují jen čísla

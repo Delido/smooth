@@ -619,3 +619,5 @@ Where programs come from = 프로그램을 가져오는 곳
 Not on this computer = 이 컴퓨터에 없음
 Has no search, so type the exact name = 검색 기능이 없으므로 정확한 이름을 입력하세요
 Ignored updates = 무시한 업데이트
+Compact readings = 간결한 표시
+Disk, processor, memory and network show only their numbers = 디스크, 프로세서, 메모리, 네트워크를 숫자로만 표시합니다

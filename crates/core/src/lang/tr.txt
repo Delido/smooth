@@ -620,3 +620,5 @@ Where programs come from = Programların geldiği yerler
 Not on this computer = Bu bilgisayarda yok
 Has no search, so type the exact name = Araması yok, tam adı yaz
 Ignored updates = Yok sayılan güncellemeler
+Compact readings = Kısa göstergeler
+Disk, processor, memory and network show only their numbers = Disk, işlemci, bellek ve ağ yalnızca sayıları gösterir

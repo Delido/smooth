@@ -5,7 +5,7 @@ use crate::Post;
 use smooth_core::layout::land;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -45,6 +45,9 @@ struct Owner {
 #[derive(Default)]
 pub struct Lister {
     owners: RefCell<HashMap<isize, Owner>>,
+    /// Frameless windows that have let clicks through. They take clicks while the pointer is on them, and are no app to
+    /// switch to even then.
+    overlays: RefCell<HashSet<isize>>,
 }
 
 fn class(h: HWND) -> String {
@@ -76,6 +79,10 @@ fn overlay_style(ex: WINDOW_EX_STYLE) -> bool {
 
 fn ex_style(h: HWND) -> WINDOW_EX_STYLE {
     WINDOW_EX_STYLE(unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32)
+}
+/// Without a title bar, as overlays are. A usual window may let clicks through for a while and stays an app.
+fn frameless(h: HWND) -> bool {
+    !WINDOW_STYLE(unsafe { GetWindowLongW(h, GWL_STYLE) } as u32).contains(WS_CAPTION)
 }
 /// Would the taskbar show it?
 fn on_taskbar(h: HWND) -> bool {
@@ -153,9 +160,13 @@ impl Lister {
     /// Front to back.
     pub fn list(&self) -> Vec<Win> {
         let mut owners = self.owners.borrow_mut();
-        let out: Vec<Win> = top_level()
+        let mut overlays = self.overlays.borrow_mut();
+        let all = top_level();
+        overlays.retain(|o| all.iter().any(|h| id(*h) == *o));
+        overlays.extend(all.iter().filter(|h| click_through(ex_style(**h)) && frameless(**h)).map(|h| id(*h)));
+        let out: Vec<Win> = all
             .into_iter()
-            .filter(|h| on_taskbar(*h))
+            .filter(|h| !overlays.contains(&id(*h)) && on_taskbar(*h))
             .filter_map(|h| {
                 let t = title(id(h));
                 if t.is_empty() {
@@ -166,7 +177,7 @@ impl Lister {
                 Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, monitor })
             })
             .collect();
-        let live: std::collections::HashSet<isize> = out.iter().map(|w| w.hwnd).collect();
+        let live: HashSet<isize> = out.iter().map(|w| w.hwnd).collect();
         owners.retain(|h, _| live.contains(h));
         out
     }
@@ -749,6 +760,26 @@ mod tests {
             let _ = DestroyWindow(h);
             assert!(known && !listed);
         }
+    }
+    /// It takes clicks while the pointer is on it, and must not show up on the bar each time.
+    #[test]
+    fn an_overlay_stays_off_the_bar_when_it_takes_clicks() {
+        let seen = |style: WINDOW_STYLE| unsafe {
+            let through = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            let h = CreateWindowExW(through, w!("Static"), w!("smooth test"), style, -30000, -30000, 200, 100, None, None, None, None).unwrap();
+            let _ = ShowWindow(h, SW_SHOWNA);
+            let l = Lister::default();
+            let there = |l: &Lister| l.list().iter().any(|w| w.hwnd == id(h));
+            let before = there(&l);
+            SetWindowLongW(h, GWL_EXSTYLE, WS_EX_LAYERED.0 as i32);
+            let after = there(&l);
+            let _ = DestroyWindow(h);
+            l.list();
+            assert!(!l.overlays.borrow().contains(&id(h)), "forgotten with its window");
+            (before, after)
+        };
+        assert_eq!(seen(WS_POPUP), (false, false));
+        assert_eq!(seen(WS_OVERLAPPEDWINDOW), (false, true), "a usual window comes back");
     }
     #[test]
     fn click_through_and_overlay_styles() {

@@ -620,3 +620,5 @@ Where programs come from = プログラムの取得元
 Not on this computer = このコンピューターにはありません
 Has no search, so type the exact name = 検索機能がないため、正確な名前を入力してください
 Ignored updates = 無視した更新
+Compact readings = コンパクト表示
+Disk, processor, memory and network show only their numbers = ディスク、CPU、メモリ、ネットワークは数値だけを表示します

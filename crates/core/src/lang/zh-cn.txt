@@ -620,3 +620,5 @@ Where programs come from = 程序来源
 Not on this computer = 此电脑上没有
 Has no search, so type the exact name = 不支持搜索,请输入准确名称
 Ignored updates = 已忽略的更新
+Compact readings = 紧凑读数
+Disk, processor, memory and network show only their numbers = 磁盘、处理器、内存和网络只显示数字

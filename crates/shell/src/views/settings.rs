@@ -304,6 +304,9 @@ fn rows(l: &mut List, p: Page) {
                 let sub = if i == Island::Share { tr("Windows asks once whether Smooth may use the network") } else { "" };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
+            if cfg.bar.order.iter().any(|i| i.measures()) {
+                l.toggle(tr("Compact readings"), tr("Disk, processor, memory and network show only their numbers"), cfg.bar.small_meters, |c| c.bar.small_meters ^= true);
+            }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }

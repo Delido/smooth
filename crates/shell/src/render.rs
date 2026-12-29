@@ -317,6 +317,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.cfg.general.date, st.cfg.general.year) = (smooth_core::config::DateShows::Words, true);
             return Some(vec![]);
         }
+        "bar-meters" | "bar-meters-small" => {
+            st.cfg.bar.order = vec![Island::Disk, Island::Cpu, Island::Memory, Island::Network, Island::Pill, Island::Apps];
+            st.cfg.bar.small_meters = name == "bar-meters-small";
+            return Some(vec![]);
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

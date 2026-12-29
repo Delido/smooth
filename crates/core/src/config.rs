@@ -143,6 +143,10 @@ pub enum Island {
 }
 
 impl Island {
+    /// Shows how busy the computer is.
+    pub fn measures(self) -> bool {
+        matches!(self, Island::Disk | Island::Cpu | Island::Memory | Island::Network)
+    }
     pub const ALL: &'static [Island] = &[
         Island::Status,
         Island::Pill,
@@ -246,6 +250,8 @@ pub struct Bar {
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
+    /// Disk, processor, memory and network with nothing but their numbers.
+    pub small_meters: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -403,6 +409,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
+            small_meters: false,
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),

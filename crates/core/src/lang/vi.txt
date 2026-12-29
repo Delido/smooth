@@ -621,3 +621,5 @@ Where programs come from = Nguồn của chương trình
 Not on this computer = Không có trên máy này
 Has no search, so type the exact name = Không có tìm kiếm, hãy nhập đúng tên
 Ignored updates = Bản cập nhật đã bỏ qua
+Compact readings = Chỉ số thu gọn
+Disk, processor, memory and network show only their numbers = Ổ đĩa, bộ xử lý, bộ nhớ và mạng chỉ hiện con số

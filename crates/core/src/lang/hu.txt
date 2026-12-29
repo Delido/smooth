@@ -618,3 +618,5 @@ Where programs come from = Honnan jönnek a programok
 Not on this computer = Nincs ezen a gépen
 Has no search, so type the exact name = Nincs keresője, írd be a pontos nevet
 Ignored updates = Mellőzött frissítések
+Compact readings = Tömör kijelzés
+Disk, processor, memory and network show only their numbers = A lemez, a processzor, a memória és a hálózat csak a számokat mutatja

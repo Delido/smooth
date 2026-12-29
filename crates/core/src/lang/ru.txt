@@ -617,3 +617,5 @@ Where programs come from = Откуда берутся программы
 Not on this computer = Нет на этом компьютере
 Has no search, so type the exact name = Поиска нет, введите точное название
 Ignored updates = Игнорируемые обновления
+Compact readings = Компактные показатели
+Disk, processor, memory and network show only their numbers = Диск, процессор, память и сеть показывают только числа

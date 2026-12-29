@@ -80,6 +80,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             Island::Programs | Island::Share => Some(s.detail.clone()),
+            _ if i.measures() && st.cfg.bar.small_meters => Some(s.detail.clone()),
             _ => None,
         };
     }
@@ -374,18 +375,28 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         _ => {}
     }
     f.gap(10.0);
+    let small = st.cfg.bar.small_meters;
     match i {
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             gauge(f, v, g::MEMORY);
-            f.gap(8.0);
+            f.gap(if small { 5.0 } else { 8.0 });
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(6.0);
-            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            if !small {
+                f.gap(6.0);
+                f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            }
         }
         Island::Cpu => {
             let v = st.stats.cpu;
+            if small {
+                gauge(f, v, g::CPU);
+                f.gap(5.0);
+                f.sized(&percent(v), "88%", 13.0, 600, c.text);
+                f.gap(10.0);
+                return;
+            }
             f.icon(g::CPU, 15.0, c.dim);
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
@@ -404,17 +415,31 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 DiskShows::Free => {
                     let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
                     gauge(f, v, g::DISK);
-                    f.gap(8.0);
+                    f.gap(if small { 5.0 } else { 8.0 });
                     f.text(&bytes(d.free), 13.0, 600, c.text);
-                    f.gap(5.0);
-                    f.text(tr("free"), 12.5, 400, c.dim);
+                    if !small {
+                        f.gap(5.0);
+                        f.text(tr("free"), 12.5, 400, c.dim);
+                    }
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
-                    f.gap(8.0);
+                    f.gap(if small { 5.0 } else { 8.0 });
                     f.sized(&percent(d.busy), "88%", 13.0, 600, c.text);
                 }
             }
+        }
+        // One above the other.
+        Island::Network if small => {
+            let (down, up) = (speed(st.stats.down), speed(st.stats.up));
+            let w = [&down, &up, "88.8 MB/s"].map(|s| f.sh.measure(s, 11.0, 400, None).0).into_iter().fold(0.0, f32::max).ceil() + 1.0;
+            f.add(13.0 + w, |ui, r| {
+                for (n, (glyph, s)) in [("↓", &down), ("↑", &up)].into_iter().enumerate() {
+                    let y = r.cy() - 14.0 + 14.0 * n as f32;
+                    ui.text(glyph, rect(r.x, y, 12.0, 14.0), 11.0, 600, c.accent);
+                    ui.text(s, rect(r.x + 13.0, y, w, 14.0), 11.0, 400, c.text);
+                }
+            });
         }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {

@@ -621,3 +621,5 @@ Where programs come from = De onde vêm os programas
 Not on this computer = Não está neste computador
 Has no search, so type the exact name = Não tem busca; digite o nome exato
 Ignored updates = Atualizações ignoradas
+Compact readings = Leituras compactas
+Disk, processor, memory and network show only their numbers = Disco, processador, memória e rede mostram só os números
