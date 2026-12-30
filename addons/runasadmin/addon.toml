@@ -1,0 +1,16 @@
+name = "RunAsAdmin"
+word = "raa"
+glyph = "EA18"
+about = "Answer what children ask for, and see their computers"
+whole = true
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "https://runasadmin.example.com"
+
+[[settings]]
+key = "token"
+name = "Access token"
+hint = "parent_token"
+secret = true

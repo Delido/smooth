@@ -1,0 +1,10 @@
+name = "GitHub"
+word = "gh"
+glyph = "code"
+about = "Your repositories, pull requests and issues"
+
+[[settings]]
+key = "token"
+name = "Access token"
+hint = "gh auth token"
+secret = true

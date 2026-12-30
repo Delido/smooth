@@ -1,0 +1,14 @@
+name = "Jellyfin"
+word = "jelly"
+glyph = "E8B2"
+about = "Films and series in your library"
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "http://jellyfin.local:8096"
+
+[[settings]]
+key = "key"
+name = "API key"
+secret = true

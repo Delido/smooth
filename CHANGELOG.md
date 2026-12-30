@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.15.0
+
+### New
+
+- Six more add-ons, under Settings → Add-ons: GitHub (`gh`), Home Assistant (`ha`), Proxmox (`pve`), Jellyfin (`jelly`), the way to a computer with loss and
+  time of every step (`trace`), and for parents the requests of their children in RunAsAdmin (`raa`).
+- The search finds the folders you last had open in Visual Studio Code.
+- `>` and a command in the search runs it in PowerShell, in a window that stays open.
+
 ## 0.14.0
 
 ### Changed

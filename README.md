@@ -56,8 +56,8 @@ of their own (`timer 10`, `awake 2h`, `yt lo-fi`, `gh rust`), and the web. It is
 to open, <kbd>Ctrl</kbd>+<kbd>K</kbd> for whatever else can be done, such as running an app as administrator, showing its file, or
 uninstalling it. What you use often moves up. If you like a menu with tiles better, choose it under *Settings → Start & search*.
 
-**Add-ons** answer in the search as well: type `ssh web` and connect, or find something in OneDev, Paperless-ngx or BookStack. They are small
-scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
+**Add-ons** answer in the search as well: type `ssh web` and connect, `ha kitchen` and switch the light, or find
+something in GitHub, OneDev, Proxmox, Paperless-ngx, BookStack or Jellyfin. They are small scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
 
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 

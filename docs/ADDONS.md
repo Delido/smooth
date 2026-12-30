@@ -3,14 +3,20 @@
 An add-on is a folder with a script. In the search you type its word, a space, and what you are looking for; the script gets that and
 answers with lines. Smooth shows them, and does what a line says when it is chosen.
 
-Four come with Smooth and are switched off until you want them (*Settings → Add-ons*):
+These come with Smooth and are switched off until you want them (*Settings → Add-ons*):
 
 | Word | |
 |---|---|
 | `ssh` | the computers from `.ssh/config`, `Include` too, opened in a terminal |
+| `gh` | your repositories, pull requests and issues on [GitHub](https://github.com). Needs no token if you are signed in with `gh`, the program of GitHub |
 | `onedev` | projects, issues, pull requests and builds in [OneDev](https://onedev.io) |
+| `ha` | lights, switches, blinds, scenes, scripts and sensors in [Home Assistant](https://www.home-assistant.io). The token is made in your profile there, under *Security → Long-lived access tokens* |
+| `pve` | machines and containers in [Proxmox VE](https://www.proxmox.com): console, start, shut down. The token is `user@pam!name=secret`. If Proxmox made its certificate itself, its SHA-256 fingerprint goes into the settings; it is under *Node → Certificates* |
+| `trace` | the way to a computer, with the loss and time of every step. Without a name: the router and the internet |
 | `paper` | documents in [Paperless-ngx](https://docs.paperless-ngx.com) |
 | `book` | pages, chapters and books in [BookStack](https://www.bookstackapp.com) |
+| `jelly` | films and series in [Jellyfin](https://jellyfin.org). The key is made under *Dashboard → API keys* |
+| `raa` | for parents: answers what children ask [RunAsAdmin](https://github.com/Delido/makemeadmin) for, and shows their computers. Takes the `parent_token` of the server |
 
 They are in [`addons`](../addons) and good to copy from.
 
@@ -72,7 +78,7 @@ It runs in Windows PowerShell 5.1, which every Windows has, and finds these thin
 | `Copy-It text name` | copies |
 | `Run-It program arguments name` | starts a program |
 | `Again words name` | runs the script once more, with these words in `$act`; `Say 'Done'` then tells how it went |
-| `Fetch url headers method body` | asks a web service and returns what its JSON says |
+| `Fetch url headers method body fingerprint` | asks a web service and returns what its JSON says. With a SHA-256 fingerprint only the certificate with that one is taken, which may then be self-made |
 | `Address text`, `Encode text`, `Day time` | an address with `https://` and without a slash at the end; text for an address; a time as a day |
 
 `throw 'why'` shows the reason in the search.

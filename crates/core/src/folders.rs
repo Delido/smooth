@@ -4,13 +4,16 @@ use serde_json::Value;
 /// Where an editor keeps its list: files below the home folder, the newest place first.
 pub struct Editor {
     /// The app on the bar.
-    id: &'static str,
+    pub id: &'static str,
     pub files: &'static [&'static str],
 }
 const EDITORS: &[Editor] = &[
     Editor { id: "Microsoft.VisualStudioCode", files: &[r".vscode-shared\sharedStorage\state.vscdb", r"AppData\Roaming\Code\User\globalStorage\state.vscdb"] },
     Editor { id: "Microsoft.VisualStudioCodeInsiders", files: &[r"AppData\Roaming\Code - Insiders\User\globalStorage\state.vscdb"] },
 ];
+pub fn editors() -> impl Iterator<Item = &'static Editor> {
+    EDITORS.iter()
+}
 pub fn editor(app: &str) -> Option<&'static Editor> {
     EDITORS.iter().find(|e| e.id.eq_ignore_ascii_case(app))
 }

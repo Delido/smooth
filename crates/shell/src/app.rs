@@ -1162,6 +1162,11 @@ impl App {
                 let m = self.st.monitor;
                 self.hand(Hand::Chosen(key, files), m);
             }
+            Msg::Projects(v) => {
+                st.projects = v;
+                self.refresh_search();
+                self.dirty |= topic::SEARCH;
+            }
             Msg::Recent(v) => {
                 st.recent = v;
                 self.refresh_search();
@@ -1828,6 +1833,7 @@ impl App {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, ""), 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
+                jobs::projects(&self.link);
                 if self.st.cfg.search.recent {
                     jobs::recent(&self.link);
                 }

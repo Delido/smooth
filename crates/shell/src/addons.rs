@@ -23,7 +23,7 @@ macro_rules! shipped {
         const SHIPPED: &[(&str, &str, &str)] = &[$(($id, include_str!(concat!("../../../addons/", $id, "/addon.toml")), include_str!(concat!("../../../addons/", $id, "/main.ps1")))),+];
     };
 }
-shipped!("ssh", "onedev", "paperless", "bookstack");
+shipped!("ssh", "github", "onedev", "homeassistant", "proxmox", "trace", "paperless", "bookstack", "jellyfin", "runasadmin");
 const RUN: &str = include_str!("../../../addons/run.ps1");
 /// Nobody waits longer than that.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -312,15 +312,15 @@ mod tests {
             assert!(glyph(&m.glyph).is_some() && main.contains("Item "), "{id}");
             // Everything that is shown is known in every language, unless it is a name.
             let names = m.settings.iter().map(|s| s.name.as_str()).chain([m.about.as_str()]);
-            for t in names.chain(["Settings are missing", "Issues", "Builds"]) {
+            for t in names.chain(["Settings are missing", "Issues", "Builds", "Releases", "Pull requests"]) {
                 assert!(smooth_core::i18n::known(t), "{id}: {t}");
             }
-            for deed in main
-                .lines()
-                .filter(|l| l.contains("-It ") || l.contains("In-Terminal '"))
-                .flat_map(|l| l.split('\'').skip(1).step_by(2))
-                .filter(|t| t.contains(' ') && t.starts_with(|c: char| c.is_uppercase()))
-            {
+            // A line with an item has other words in it as well, but those are single ones.
+            let deeds = main.lines().filter(|l| ["-It ", "(Again ", "Say ", "In-Terminal '"].iter().any(|w| l.contains(w))).flat_map(|l| {
+                let item = l.contains("Item ");
+                l.split('\'').skip(1).step_by(2).filter(move |t| t.starts_with(|c: char| c.is_uppercase()) && (t.contains(' ') || !item))
+            });
+            for deed in deeds {
                 assert!(smooth_core::i18n::known(deed), "{id}: {deed}");
             }
         }

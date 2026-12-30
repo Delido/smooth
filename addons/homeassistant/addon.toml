@@ -1,0 +1,15 @@
+name = "Home Assistant"
+word = "ha"
+glyph = "E80F"
+about = "Switch lights and devices, start scenes, read sensors"
+whole = true
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "http://homeassistant.local:8123"
+
+[[settings]]
+key = "token"
+name = "Access token"
+secret = true

@@ -658,6 +658,8 @@ pub struct State {
     pub share: Share,
     /// The last folders of the editor whose menu is open.
     pub folders: Vec<smooth_core::folders::Folder>,
+    /// Those of all editors, for the search, each with the app it belongs to.
+    pub projects: Vec<(String, smooth_core::folders::Folder)>,
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
@@ -758,6 +760,7 @@ impl State {
             programs: Programs::default(),
             share: Share::default(),
             folders: vec![],
+            projects: vec![],
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],

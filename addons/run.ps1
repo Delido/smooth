@@ -23,14 +23,23 @@ function Run-It([string]$Program, [string[]]$Arguments = @(), [string]$Name = 'R
 function Again([string]$Words, [string]$Name) { [pscustomobject]@{ name = $Name; again = $Words } }
 # After something was done: a sentence for the user.
 function Say([string]$Text) { $script:said = $Text }
-# Asks a web service and returns what its JSON says.
-function Fetch([string]$Url, [hashtable]$Headers = @{}, [string]$Method = 'GET', [string]$Body = '') {
+# Asks a web service and returns what its JSON says. -Fingerprint (SHA-256) is for one with a certificate of its own making:
+# then that certificate is taken, and no other.
+function Fetch([string]$Url, [hashtable]$Headers = @{}, [string]$Method = 'GET', [string]$Body = '', [string]$Fingerprint = '') {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $r = [Net.HttpWebRequest]::Create($Url)
     $r.Method = $Method
     $r.Timeout = 10000
     $r.Accept = 'application/json'
     $r.UserAgent = 'Smooth'
+    $print = ($Fingerprint -replace '[^0-9A-Fa-f]').ToUpper()
+    if ($print) {
+        $r.ServerCertificateValidationCallback = {
+            param($from, $certificate, $chain, $errors)
+            $sha = [Security.Cryptography.SHA256]::Create()
+            [BitConverter]::ToString($sha.ComputeHash($certificate.GetRawCertData())).Replace('-', '') -eq $print
+        }.GetNewClosure()
+    }
     foreach ($h in $Headers.Keys) { $r.Headers[$h] = $Headers[$h] }
     try {
         if ($Body) {
@@ -79,5 +88,8 @@ try {
     $items = @(. $code | Where-Object { $_ -and $_.title })
     Send-Answer ([pscustomobject]@{ items = $items; say = $said })
 } catch {
-    Send-Answer ([pscustomobject]@{ error = [string]$_.Exception.Message })
+    # What a method of .NET says, without what PowerShell says around it.
+    $e = $_.Exception
+    if ($e -is [Management.Automation.MethodInvocationException] -and $e.InnerException) { $e = $e.InnerException }
+    Send-Answer ([pscustomobject]@{ error = [string]$e.Message })
 }

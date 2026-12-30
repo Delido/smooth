@@ -267,6 +267,17 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if q.is_empty() {
         return if st.cfg.search.start == Start::List { home(st) } else { vec![] };
     }
+    // “> ipconfig” is for the shell, in a window that stays.
+    if let Some(line) = q.strip_prefix('>').map(str::trim) {
+        if line.is_empty() {
+            return vec![];
+        }
+        let shell = |keep: &[&str]| Act::Run(keep[0].into(), keep[1..].iter().map(|s| s.to_string()).chain([line.to_string()]).collect());
+        let mut h = hit(line, "PowerShell", IconRef::Glyph(g::TERMINAL), tr("Command"), shell(&["powershell.exe", "-NoLogo", "-NoExit", "-Command"]), 1000);
+        h.verb = tr("Run").into();
+        h.more = vec![(g::COPY, tr("Copy").into(), Act::Copy(line.into()))];
+        return vec![h];
+    }
     let mut v = vec![];
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
@@ -323,6 +334,16 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     for h in layouts(st) {
         let s = search::score(q, &h.title);
         add(h, s, 20);
+    }
+    // The same folder may be known to two editors, and somebody has only those that are installed.
+    for (app, f) in st.projects.iter().filter(|(app, _)| st.app(app).is_some()) {
+        let mut h = hit(&f.name, f.path.as_deref().unwrap_or(&f.uri), IconRef::App(app.clone()), &st.app_name(app), Act::Folder(app.clone(), f.args()), 0);
+        if let Some(p) = &f.path {
+            h.more = owned(vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone())), (g::COPY, tr("Copy the path"), Act::Copy(p.clone()))]);
+        }
+        h.key = format!("project:{app}:{}", f.uri);
+        let s = search::score(q, &f.name);
+        add(h, s, 15);
     }
     for p in PAGES {
         let h = page_hit(p);
@@ -465,6 +486,19 @@ mod tests {
         assert!(results(&st, "backup").iter().any(|h| matches!(&h.act, Act::Ask(t) if t == "ssh backup")));
         st.asked.got = Some(Err("401".into()));
         assert!(matches!(results(&st, "ssh ")[0].act, Act::Open(What::Settings(Page::Addons))));
+    }
+    #[test]
+    fn folders_of_the_editor_and_commands_for_the_shell() {
+        let mut st = state();
+        let id = "Microsoft.VisualStudioCode";
+        st.projects = smooth_core::folders::read(r#"{"entries":[{"folderUri":"file:///c%3A/a/leisten"}]}"#).into_iter().map(|f| (id.to_string(), f)).collect();
+        let found = |st: &State| results(st, "leist").iter().any(|h| matches!(&h.act, Act::Folder(a, _) if a == id));
+        assert!(!found(&st), "without the editor");
+        st.apps.push(smooth_platform::apps::App { id: id.into(), name: "Visual Studio Code".into(), ..Default::default() });
+        assert!(found(&st));
+        let v = results(&st, "> echo \"a b\"");
+        assert!(v.len() == 1 && matches!(&v[0].act, Act::Run(p, a) if p == "powershell.exe" && a.last().unwrap() == "echo \"a b\""));
+        assert!(results(&st, ">").is_empty());
     }
     #[test]
     fn a_page_of_ones_own() {

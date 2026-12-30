@@ -77,6 +77,8 @@ pub enum Msg {
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
     Wallpapers(Vec<String>),
+    /// The app of an editor, and a folder it had open.
+    Projects(Vec<(String, Folder)>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
@@ -309,23 +311,34 @@ pub fn recent(link: &Link) {
     let link = link.clone();
     thread("recent", move || link.send(Msg::Recent(os::apps::recent(6))));
 }
+/// The last folders of the editors, for the search.
+pub fn projects(link: &Link) {
+    let link = link.clone();
+    thread("projects", move || {
+        let all = smooth_core::folders::editors().flat_map(|e| last_folders(e).into_iter().map(|f| (e.id.to_string(), f)));
+        link.send(Msg::Projects(all.collect()));
+    });
+}
 pub fn wallpapers(link: &Link) {
     let link = link.clone();
     thread("wallpapers", move || link.send(Msg::Wallpapers(os::wallpaper::choices(60))));
 }
 
+fn last_folders(e: &smooth_core::folders::Editor) -> Vec<Folder> {
+    let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
+    let list = |f: &&str| {
+        let rows = os::sqlite::Db::open(&home.join(f))?.rows(c"SELECT value FROM ItemTable WHERE key = 'history.recentlyOpenedPathsList'", 0)?;
+        Some(smooth_core::folders::read(rows.first()?.first()?)).filter(|v| !v.is_empty())
+    };
+    e.files.iter().find_map(list).unwrap_or_default()
+}
 /// The last folders of an editor, if this app is one. A menu waits for them, so there is not much time: a folder on a
 /// network that is gone would take long to say so.
 pub fn folders(app: &str) -> Vec<Folder> {
     let Some(e) = smooth_core::folders::editor(app) else { return vec![] };
     let (tx, rx) = channel();
     thread("folders", move || {
-        let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default());
-        let list = |f: &&str| {
-            let rows = os::sqlite::Db::open(&home.join(f))?.rows(c"SELECT value FROM ItemTable WHERE key = 'history.recentlyOpenedPathsList'", 0)?;
-            Some(smooth_core::folders::read(rows.first()?.first()?)).filter(|v| !v.is_empty())
-        };
-        let mut v = e.files.iter().find_map(list).unwrap_or_default();
+        let mut v = last_folders(e);
         let _ = tx.send(v.iter().take(FOLDERS).cloned().collect::<Vec<_>>());
         // Deleted ones only get in the way.
         let mut left = FOLDERS;

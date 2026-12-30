@@ -1,0 +1,21 @@
+name = "Proxmox"
+word = "pve"
+glyph = "server"
+about = "Virtual machines and containers: console, start, shut down"
+whole = true
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "https://pve.example.com:8006"
+
+[[settings]]
+key = "token"
+name = "Access token"
+hint = "user@pam!name=…"
+secret = true
+
+[[settings]]
+key = "certificate"
+name = "Fingerprint of the certificate"
+hint = "SHA-256"
