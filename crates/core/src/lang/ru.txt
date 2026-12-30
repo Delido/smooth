@@ -715,3 +715,4 @@ Copy the number = Копировать номер
 Show the document = Показать документ
 Open as PDF = Открыть как PDF
 Add-ons ask the servers you enter for them, and only while you search with them. = Дополнения обращаются к серверам, которые вы для них укажете, и только пока вы ищете с их помощью.
+Notifications and calendar = Уведомления и календарь

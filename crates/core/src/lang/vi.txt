@@ -719,3 +719,4 @@ Copy the number = Sao chép số
 Show the document = Xem tài liệu
 Open as PDF = Mở dạng PDF
 Add-ons ask the servers you enter for them, and only while you search with them. = Tiện ích chỉ hỏi các máy chủ bạn nhập cho chúng, và chỉ khi bạn tìm bằng chúng.
+Notifications and calendar = Thông báo và lịch

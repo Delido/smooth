@@ -717,3 +717,4 @@ Copy the number = 번호 복사
 Show the document = 문서 보기
 Open as PDF = PDF로 열기
 Add-ons ask the servers you enter for them, and only while you search with them. = 추가 기능은 입력한 서버에만, 그 기능으로 검색할 때만 요청합니다.
+Notifications and calendar = 알림 및 달력

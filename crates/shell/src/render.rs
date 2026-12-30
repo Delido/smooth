@@ -99,6 +99,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Todo;
             What::Home
         }
+        "day" | "day-many" | "day-none" => {
+            match name {
+                "day-many" => st.notes = st.notes.iter().cycle().take(8).cloned().collect(),
+                "day-none" => st.notes.clear(),
+                _ => {}
+            }
+            What::Day
+        }
         "notes" => {
             st.tab = Tab::Notes;
             What::Home

@@ -9,6 +9,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
+const DAY_W: f32 = 400.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
 
@@ -54,6 +55,62 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
     (W, y.min(ctx.h - 24.0))
+}
+
+/// The height of the notifications behind the clock, and what is below them.
+fn day_parts(st: &State, room: f32) -> (f32, f32) {
+    let below = 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0;
+    let row = row_height(Tab::Notes);
+    let list = match st.notes.len() {
+        _ if !st.cfg.home.notifications => 0.0,
+        0 if st.notes_denied => 150.0,
+        0 => 104.0,
+        // A little of the next one shows that there is more.
+        n => (n.min(5) as f32 * row + if n > 5 { row / 2.0 } else { 0.0 }).min(room - below).max(row * 1.5),
+    };
+    (list, below)
+}
+const DAY_HEAD: f32 = 34.0;
+const DAY_GAP: f32 = 14.0;
+pub fn day_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let most = ctx.h - 24.0;
+    let around = PAD * 2.0 - 4.0 + if st.cfg.home.notifications { DAY_HEAD + 4.0 + DAY_GAP } else { 0.0 };
+    let (list, below) = day_parts(st, most - around);
+    (DAY_W, (around + list + below).min(most))
+}
+/// What the clock opens.
+pub fn day(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    if st.cfg.home.notifications {
+        let mut head = a.cut_top(DAY_HEAD);
+        if !st.notes.is_empty() {
+            let label = tr("Clear everything");
+            let w = ui.p.measure(label, 12.5, 600) + 26.0;
+            ui.button(head.cut_right(w).center(w, 28.0), None, label, Kind::Quiet, Act::NotesClear);
+        }
+        ui.text(tr("Notifications"), head, 17.0, 600, c.text);
+        a.cut_top(4.0);
+        // As much as the calendar leaves.
+        let list = a.cut_top(a.h - day_parts(st, 0.0).1 - DAY_GAP + 4.0);
+        if st.notes.is_empty() {
+            no_notes(ui, list);
+        } else {
+            ui.out.body = Some((list, st.notes.len() as f32 * row_height(Tab::Notes)));
+        }
+        a.cut_top(DAY_GAP / 2.0);
+        ui.p.fill(rect(a.x, a.y - 0.5, a.w, 1.0), 0.0, c.line);
+        a.cut_top(DAY_GAP / 2.0);
+    }
+    calendar(ui, a);
+}
+fn no_notes(ui: &mut Ui, list: Rect) {
+    if !ui.st.notes_denied {
+        return ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet"));
+    }
+    ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
+    let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
+    ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -111,12 +168,7 @@ pub fn draw(ui: &mut Ui) {
             match on {
                 Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
                 Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
-                Tab::Notes if st.notes_denied => {
-                    ui.empty(rect(list.x, list.y, list.w, list.h - 40.0), g::BELL, tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"));
-                    let b = rect(list.cx() - 80.0, list.bottom() - 44.0, 160.0, 32.0);
-                    ui.button(b, None, tr("Open settings"), Kind::Normal, Act::Url("ms-settings:privacy-notifications".into()));
-                }
-                Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
+                Tab::Notes => no_notes(ui, list),
             }
         } else {
             let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
@@ -333,21 +385,29 @@ pub fn body(ui: &mut Ui) {
             }
         }
         Tab::Notes => {
-            for n in &st.notes {
-                let mut r = a.cut_top(h);
-                let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
-                ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
-                r.cut_left(8.0);
-                ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
-                r.cut_left(10.0);
-                ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
-                ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
-                ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
-                let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
-                ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
-            }
+            notes(ui);
+            a.cut_top(st.notes.len() as f32 * h);
             ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
         }
+    }
+}
+
+/// The notifications, one below the other.
+pub fn notes(ui: &mut Ui) {
+    let (st, c, h) = (ui.st, ui.c, row_height(Tab::Notes));
+    let mut a = ui.p.area();
+    for n in &st.notes {
+        let mut r = a.cut_top(h);
+        let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
+        ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
+        r.cut_left(8.0);
+        ui.sender(n, r.cut_left(34.0).center(32.0, 32.0));
+        r.cut_left(10.0);
+        ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+        ui.right(&ago(st, n.at), rect(r.right() - 60.0, r.y + 8.0, 56.0, 16.0), 11.5, 400, c.faint);
+        ui.text(&n.title, rect(r.x, r.y + 6.0, r.w - 64.0, 20.0), 13.0, 600, c.text);
+        let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
+        ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
     }
 }
 
@@ -428,4 +488,29 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_clock_makes_room_for_notifications() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let note = |id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: id as i64, face: None, link: None };
+        let high = |st: &State, room: f32| day_parts(st, room).0;
+        let empty = high(&st, 2000.0);
+        st.notes = (1..=2).map(note).collect();
+        assert_eq!(high(&st, 2000.0), 124.0);
+        st.notes = (1..=20).map(note).collect();
+        let many = high(&st, 2000.0);
+        assert!(empty < many && many < 6.0 * 62.0, "it does not grow for ever");
+        assert!(high(&st, 100.0) >= 62.0, "on a small screen one is left");
+        // Without them there is only the calendar.
+        assert_eq!(st.unseen(), 20);
+        st.notes_seen = 18;
+        assert_eq!(st.unseen(), 2);
+        st.cfg.home.notifications = false;
+        assert_eq!(high(&st, 2000.0), 0.0);
+    }
 }

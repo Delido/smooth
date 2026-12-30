@@ -289,6 +289,8 @@ impl App {
         st.todos = store::load(&file("todos.json"));
         st.arrangements = store::load(&file("layouts.json"));
         st.habits = store::load(&file("habits.json"));
+        // What was there before is old news.
+        st.notes_seen = util::now();
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
@@ -1711,6 +1713,11 @@ impl App {
 
     // Panels.
 
+    /// Whatever is there has been on show, so the clock says no more of it.
+    pub fn saw_notes(&mut self) {
+        self.st.notes_seen = self.st.notes.iter().map(|n| n.at).fold(util::now(), i64::max);
+        self.dirty |= topic::NOTES;
+    }
     pub fn panel(&self) -> Option<&What> {
         self.shown.panel.as_ref().map(|p| &p.what)
     }
@@ -1740,7 +1747,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
+            What::Day | What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
@@ -1822,7 +1829,10 @@ impl App {
             What::Clips => self.open_clips(),
             What::Programs => self.open_programs(),
             What::Share => self.open_share(),
-            What::Home => {
+            What::Home | What::Day => {
+                if *w == What::Day || self.st.tab == Tab::Notes {
+                    self.saw_notes();
+                }
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
             }
@@ -1946,6 +1956,9 @@ impl App {
             notify::Event::All(v, new) => {
                 self.st.notes_denied = false;
                 self.st.notes = v;
+                if self.panel() == Some(&What::Day) {
+                    self.saw_notes();
+                }
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
                 self.st.icons.borrow_mut().retain(|k, _| k.strip_prefix(FACE).is_none_or(|p| notes.iter().any(|n| n.face.as_ref().is_some_and(|f| f.path == p))));

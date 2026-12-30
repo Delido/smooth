@@ -718,3 +718,4 @@ Copy the number = 复制编号
 Show the document = 显示文档
 Open as PDF = 以 PDF 打开
 Add-ons ask the servers you enter for them, and only while you search with them. = 加载项只会访问你为其填写的服务器，并且仅在你用它搜索时。
+Notifications and calendar = 通知和日历

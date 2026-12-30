@@ -718,3 +718,4 @@ Copy the number = 番号をコピー
 Show the document = 文書を表示
 Open as PDF = PDF で開く
 Add-ons ask the servers you enter for them, and only while you search with them. = アドオンは入力したサーバーにだけ、それを使って検索している間だけ問い合わせます。
+Notifications and calendar = 通知とカレンダー

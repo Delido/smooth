@@ -719,3 +719,4 @@ Copy the number = Copiar o número
 Show the document = Mostrar o documento
 Open as PDF = Abrir como PDF
 Add-ons ask the servers you enter for them, and only while you search with them. = Os complementos consultam os servidores que você informar para eles, e só enquanto você pesquisa com eles.
+Notifications and calendar = Notificações e calendário

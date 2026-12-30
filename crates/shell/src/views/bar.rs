@@ -201,6 +201,16 @@ pub fn speed(v: f64) -> String {
     format!("{}{}", bytes(v as u64), tr("/s"))
 }
 
+/// How many there are, in a bubble.
+fn count(f: &mut Flow, words: &str) {
+    let c = f.c;
+    let w = (f.sh.measure(words, 11.5, 600, None).0.ceil() + 11.0).max(20.0);
+    f.add(w, |ui, r| {
+        let r = r.center(w, 20.0);
+        ui.p.fill(r, 10.0, c.accent);
+        ui.center(words, r, 11.5, 600, c.on_accent);
+    });
+}
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
@@ -311,12 +321,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             if n > 0 {
                 f.gap(-7.0);
                 let words = if n > 99 { "99+".to_string() } else { n.to_string() };
-                let w = (f.sh.measure(&words, 11.5, 600, None).0.ceil() + 11.0).max(20.0);
-                f.add(w, |ui, r| {
-                    let r = r.center(w, 20.0);
-                    ui.p.fill(r, 10.0, c.accent);
-                    ui.center(&words, r, 11.5, 600, c.on_accent);
-                });
+                count(f, &words);
                 f.gap(12.0);
             }
             return;
@@ -368,13 +373,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
+            let news = if st.cfg.home.notifications { st.unseen() } else { 0 };
+            let now = if news > 0 { format!("{now}, {}", smooth_core::i18n::plural(news as u64, "notification", "notifications")) } else { now };
+            chunk(f, tr("Notifications and calendar"), now, Act::Toggle(What::Day), &mut |f| {
                 let date = bar_date(day, &st.cfg.general);
                 if !date.is_empty() {
                     f.text(&date, 13.0, 400, c.dim);
                     f.gap(7.0);
                 }
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                if news > 0 {
+                    f.gap(7.0);
+                    let words = if news > 99 { "99+".to_string() } else { news.to_string() };
+                    count(f, &words);
+                }
             });
             f.gap(6.0);
             return;

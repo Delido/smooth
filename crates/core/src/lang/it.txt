@@ -715,3 +715,4 @@ Copy the number = Copia il numero
 Show the document = Mostra il documento
 Open as PDF = Apri come PDF
 Add-ons ask the servers you enter for them, and only while you search with them. = I componenti aggiuntivi interrogano i server che inserisci per loro, e solo mentre cerchi con essi.
+Notifications and calendar = Notifiche e calendario

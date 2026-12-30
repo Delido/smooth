@@ -718,3 +718,4 @@ Copy the number = 複製編號
 Show the document = 顯示文件
 Open as PDF = 以 PDF 開啟
 Add-ons ask the servers you enter for them, and only while you search with them. = 附加元件只會連線到你為其填寫的伺服器，而且只在你用它搜尋時。
+Notifications and calendar = 通知和行事曆

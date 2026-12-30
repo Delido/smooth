@@ -718,3 +718,4 @@ Copy the number = Numarayı kopyala
 Show the document = Belgeyi göster
 Open as PDF = PDF olarak aç
 Add-ons ask the servers you enter for them, and only while you search with them. = Eklentiler yalnızca onlar için girdiğin sunuculara, yalnızca onlarla arama yaparken sorar.
+Notifications and calendar = Bildirimler ve takvim

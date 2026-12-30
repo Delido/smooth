@@ -199,6 +199,9 @@ impl App {
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
+                if t == Tab::Notes {
+                    self.saw_notes();
+                }
                 self.dirty |= topic::VIEW;
             }
             Act::Paste(id) => self.paste(id),
@@ -467,8 +470,7 @@ impl App {
                 self.arrangements_changed();
             }
             Act::Notes => {
-                self.st.tab = Tab::Notes;
-                self.open(What::Home, Some(at.monitor), None);
+                self.open(What::Day, Some(at.monitor), None);
             }
             Act::Update => {
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {

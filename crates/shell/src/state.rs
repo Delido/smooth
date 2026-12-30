@@ -26,6 +26,8 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    /// Behind the clock: notifications and the calendar.
+    Day,
     Start,
     Code,
     /// What was copied, to choose from.
@@ -629,6 +631,8 @@ pub struct State {
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
+    /// Those that came until then were on show, in UTC.
+    pub notes_seen: i64,
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
@@ -730,6 +734,7 @@ impl State {
             top: vec![],
             notes: vec![],
             notes_denied: false,
+            notes_seen: 0,
             toast: None,
             code: None,
             shot: None,
@@ -932,6 +937,10 @@ impl State {
     }
     pub fn unread(&self) -> usize {
         self.notes.len()
+    }
+    /// How many came since they were last looked at.
+    pub fn unseen(&self) -> usize {
+        self.notes.iter().filter(|n| n.at > self.notes_seen).count()
     }
 }
 

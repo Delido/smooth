@@ -716,3 +716,4 @@ Copy the number = Nummer kopieren
 Show the document = Dokument anzeigen
 Open as PDF = Als PDF öffnen
 Add-ons ask the servers you enter for them, and only while you search with them. = Add-ons fragen die Server, die du für sie einträgst, und nur während du mit ihnen suchst.
+Notifications and calendar = Benachrichtigungen und Kalender

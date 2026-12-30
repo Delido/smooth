@@ -716,3 +716,4 @@ Copy the number = Kopírovat číslo
 Show the document = Zobrazit dokument
 Open as PDF = Otevřít jako PDF
 Add-ons ask the servers you enter for them, and only while you search with them. = Doplňky se ptají serverů, které pro ně zadáte, a jen když s nimi hledáte.
+Notifications and calendar = Oznámení a kalendář

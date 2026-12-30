@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.13.1
+
+### Changed
+
+- A click on the date and time opens a panel of its own: your notifications in full, and the calendar. It opens above the clock, not in the middle of the bar.
+  Win+N opens it too. The panel of the pill stays as it is, with the clipboard, to-dos and music.
+- The clock shows how many notifications came since you last looked.
+
 ## 0.13.0
 
 ### New
