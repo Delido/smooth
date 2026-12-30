@@ -160,6 +160,7 @@ fn row(ui: &mut Ui, p: &Package, r: Rect) {
     };
     let (button, words) = match step {
         Some(Step::Waiting) => (false, tr("Waiting")),
+        Some(Step::Asking) => (false, tr("Asking your parents…")),
         Some(Step::Running) => (false, tr("Working…")),
         Some(Step::Done | Step::Restart) => (false, tr("Finished")),
         // Everything here is installed. That needs no saying.

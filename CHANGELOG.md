@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.12.0
+
+### New
+
+- On the computer of a child with [RunAsAdmin](https://github.com/Delido/makemeadmin) (1.9 or later), programs from winget install and update without an
+  administrator. Updates go through at once. For something new that needs those rights, the parents get a question on their phone, and Smooth shows
+  that it waits for them. What can be installed for one user alone needs no question.
+
 ## 0.11.0
 
 ### New

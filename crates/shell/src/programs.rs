@@ -165,7 +165,7 @@ impl App {
                 p.steps.insert(x.key(), step.clone());
                 let seen = self.shown.panel.as_ref().is_some_and(|x| x.what == What::Programs);
                 match &step {
-                    Step::Waiting | Step::Running => return,
+                    Step::Waiting | Step::Asking | Step::Running => return,
                     Step::Failed(e) if !seen => self.say(&format!("{}: {}", tr("That did not work"), x.name), e),
                     Step::Failed(_) => {}
                     Step::Done | Step::Restart => {

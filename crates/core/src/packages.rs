@@ -128,6 +128,8 @@ pub enum Do {
 pub enum Step {
     /// Others come first: Windows installs one thing at a time.
     Waiting,
+    /// The parents have to allow it first.
+    Asking,
     Running,
     Done,
     /// In place, but only complete after a restart of Windows.
@@ -136,7 +138,7 @@ pub enum Step {
 }
 impl Step {
     pub fn busy(&self) -> bool {
-        matches!(self, Step::Waiting | Step::Running)
+        matches!(self, Step::Waiting | Step::Asking | Step::Running)
     }
 }
 

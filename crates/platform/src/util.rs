@@ -253,6 +253,19 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
         r.0 as isize > 32
     }
 }
+/// Whether this user is one: then Windows only wants a yes from them and no password.
+pub fn administrator() -> bool {
+    use windows::Win32::Security::*;
+    unsafe {
+        let mut t = HANDLE::default();
+        let mut kind = TOKEN_ELEVATION_TYPE::default();
+        let mut n = 0;
+        let ok = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut t).is_ok()
+            && GetTokenInformation(t, TokenElevationType, Some(&mut kind as *mut _ as _), size_of::<TOKEN_ELEVATION_TYPE>() as u32, &mut n).is_ok();
+        let _ = CloseHandle(t);
+        ok && kind != TokenElevationTypeDefault
+    }
+}
 /// Run something as administrator, unseen, and wait for it: the code it ended with. `None` when Windows did not start it,
 /// for instance because the user said no.
 pub fn run_as_admin(exe: &std::path::Path, args: &str) -> Option<i32> {

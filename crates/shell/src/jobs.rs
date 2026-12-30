@@ -7,6 +7,7 @@ use smooth_core::folders::Folder;
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::packages::{self, Do, Package, Source, Step};
+use smooth_core::parents::Reply;
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
@@ -450,13 +451,20 @@ fn for_admins(from: Source) -> bool {
     let everybody = std::env::var("ProgramData").unwrap_or_default().to_lowercase();
     from == Source::Choco && !everybody.is_empty() && program(from).is_some_and(|p| p.to_string_lossy().to_lowercase().starts_with(&everybody))
 }
-fn carry_out(what: Do, p: &Package) -> Step {
+fn carry_out(what: Do, p: &Package, step: impl Fn(Step)) -> Step {
     if (what, p.from) == (Do::Remove, Source::Store) {
         if let Some(full) = os::apps::full_name(&p.id) {
             return os::apps::uninstall(&Remove::Package(full)).map_or_else(Step::Failed, |_| Step::Done);
         }
     }
-    let args = packages::command(what, p);
+    let mut args = packages::command(what, p);
+    if p.from == Source::Winget {
+        match os::parents::ask(what, &p.id, step) {
+            Reply::Step(end) => return end,
+            Reply::OnlyForMe => args.extend(["--scope".into(), "user".into()]),
+            Reply::Ourselves => {}
+        }
+    }
     if for_admins(p.from) {
         // These are plain words, see `Source::sound`.
         let code = program(p.from).and_then(|exe| util::run_as_admin(&exe, &args.join(" ")));
@@ -482,7 +490,7 @@ pub fn change(link: &Link, what: Do, list: Vec<Package>) {
             for p in mine {
                 let _turn = TURNS[turn as usize].lock().unwrap_or_else(|e| e.into_inner());
                 link.send(Msg::Packages(News::Step(what, p.clone(), Step::Running)));
-                let end = carry_out(what, &p);
+                let end = carry_out(what, &p, |s| link.send(Msg::Packages(News::Step(what, p.clone(), s))));
                 link.send(Msg::Packages(News::Step(what, p, end)));
             }
         });
@@ -762,17 +770,17 @@ mod tests {
                 continue;
             }
             let small = p(from, id, "");
-            assert_eq!(carry_out(Do::Install, &small), Step::Done);
+            assert_eq!(carry_out(Do::Install, &small, |_| {}), Step::Done);
             assert!(state(from).unwrap().1.iter().any(|p| p.id == id));
-            assert_eq!(carry_out(Do::Update, &small), Step::Done);
-            assert_eq!(carry_out(Do::Remove, &small), Step::Done);
+            assert_eq!(carry_out(Do::Update, &small, |_| {}), Step::Done);
+            assert_eq!(carry_out(Do::Remove, &small, |_| {}), Step::Done);
             assert!(!state(from).unwrap().1.iter().any(|p| p.id == id));
         }
         std::thread::scope(|s| {
             // The Store takes whatever comes close to a name, and Chocolatey asks for an administrator.
             for from in Source::ALL.into_iter().filter(|s| !matches!(s, Source::Choco | Source::Store) && program(*s).is_some()) {
                 s.spawn(move || {
-                    let end = carry_out(Do::Install, &p(from, "smooth-no-such-thing-4711", ""));
+                    let end = carry_out(Do::Install, &p(from, "smooth-no-such-thing-4711", ""), |_| {});
                     println!("{}: {end:?}", from.name());
                     assert!(matches!(end, Step::Failed(_)));
                 });

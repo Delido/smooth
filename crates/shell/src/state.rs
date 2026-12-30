@@ -761,7 +761,7 @@ impl State {
     }
     /// Those that can still be made with one click.
     pub fn open_updates(&self) -> impl Iterator<Item = &Package> {
-        self.outdated().filter(|p| !matches!(self.programs.steps.get(&p.key()), Some(Step::Waiting | Step::Running | Step::Done | Step::Restart)))
+        self.outdated().filter(|p| !self.programs.steps.get(&p.key()).is_some_and(|s| s.busy() || matches!(s, Step::Done | Step::Restart)))
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
