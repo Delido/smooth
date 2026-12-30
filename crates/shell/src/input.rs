@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Island, Start as StartLook};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -685,7 +685,7 @@ impl App {
         let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
         let sh = self.gfx.shared.clone();
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
-        let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
+        let shown = if f.secret() { "•".repeat(t.len()) } else { t.text.clone() };
         t.place(sh.char_at(&shown, size, 400, x - left), select);
         self.dirty |= topic::EDIT;
     }
@@ -705,7 +705,7 @@ impl App {
             VK_C | VK_X | VK_INSERT if ctrl => {
                 let s = t.selected();
                 // A password is never copied out.
-                if !s.is_empty() && f != Field::WifiPassword {
+                if !s.is_empty() && !f.secret() {
                     clipboard::write(host, &clipboard::Clip::Text(s));
                     if k == VK_X {
                         t.insert("");
@@ -774,7 +774,14 @@ impl App {
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
-                self.later(Tick::Files, 120);
+                // A list that begins anew is seen from its beginning.
+                self.reveal = true;
+                match crate::addons::meant(&self.st, self.st.draft(f)).map(|(a, _)| a.is.whole) {
+                    // It is asked once, and the rest is found in what it said.
+                    Some(true) => self.later(Tick::Addon, 0),
+                    Some(false) => self.later(Tick::Addon, 250),
+                    None => self.later(Tick::Files, 120),
+                }
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
@@ -798,7 +805,7 @@ impl App {
             return;
         }
         let menu = self.shown.menu.is_some();
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = self.panel() == Some(&What::Start) && (!self.st.draft(Field::Search).trim().is_empty() || self.st.cfg.search.start == StartLook::List);
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
@@ -820,21 +827,29 @@ impl App {
             _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+            VK_K if ctrl && self.panel() == Some(&What::Start) => return if menu { self.close_menu() } else { self.hit_menu() },
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                let list = self.st.cfg.search.start == StartLook::List;
+                let n = if list { self.st.results.len() } else { self.st.results.len().min(crate::views::start::ROWS) };
                 if n > 0 {
-                    self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
+                    let (at, page) = (self.st.selected, crate::views::start::PAGE);
+                    self.st.selected = match k {
+                        VK_UP => (at + n - 1) % n,
+                        VK_DOWN => (at + 1) % n,
+                        VK_PRIOR => at.saturating_sub(page),
+                        _ => (at + page).min(n - 1),
+                    };
+                    self.reveal = list;
                     self.dirty |= topic::SEARCH;
                 }
                 return;
             }
             VK_RETURN if self.focus.is_none() => {
                 if searching {
-                    let hit = self.st.results.get(self.st.selected).cloned();
-                    if let Some(h) = hit {
-                        let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_))).map(|m| m.2.clone());
-                        self.act(admin.unwrap_or(h.act), self.keyboard());
-                    }
+                    let more = self.st.results.get(self.st.selected).map_or(&[][..], |h| &h.more);
+                    // For an app that is to be an administrator, for the others whatever comes second.
+                    let second = more.iter().find(|m| matches!(m.2, Act::Admin(_))).or(more.first()).map(|m| m.2.clone()).filter(|_| ctrl);
+                    self.act(second.unwrap_or(Act::Result(self.st.selected)), self.keyboard());
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
                 } else if let Some(What::Welcome(n)) = self.panel() {
@@ -866,6 +881,15 @@ impl App {
             VK_DOWN => self.go(0.0, 1.0),
             _ => {}
         }
+    }
+    /// What else can be done with the chosen result, next to the button for it.
+    fn hit_menu(&mut self) {
+        let Some(m) = self.st.results.get(self.st.selected).map(|h| crate::search::menu_of(h, self.st.selected)) else { return };
+        let Some((n, slot)) = self.front() else { return };
+        let Some(r) = self.screens[n].surface(slot).map(|s| s.rect) else { return };
+        let monitor = self.screens[n].m.id;
+        self.open_menu(What::Menu(m), monitor, r.right() - 250.0, r.bottom() - crate::views::start::FOOT);
+        self.focus_first = true;
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
@@ -988,7 +1012,9 @@ impl App {
         if self.hover.is_some_and(|h| swapped.contains(&(h.0, h.1))) {
             self.hover = None;
         }
-        if std::mem::take(&mut self.focus_tray) && self.panel() == Some(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
+        if std::mem::take(&mut self.focus_first) && self.shown.menu.is_some() {
+            self.step(1);
+        } else if std::mem::take(&mut self.focus_tray) && self.panel() == Some(&What::Quick(Quick::Main)) && self.shown.menu.is_none() {
             if let Some((n, slot)) = self.front() {
                 let p = self.screens[n].surface(slot).and_then(|s| first_tray(s.page.order().into_iter().filter_map(|p| Some((p, &s.page.spot(p)?.act)))));
                 if let Some(p) = p {

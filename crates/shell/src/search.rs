@@ -1,7 +1,10 @@
 //! What typing in Start finds.
+use crate::addons;
 use crate::state::*;
 use crate::ui::g;
-use smooth_core::i18n::tr;
+use smooth_core::config::Start;
+use smooth_core::grab::Part;
+use smooth_core::i18n::{text, tr};
 use smooth_core::removal::Remove;
 use smooth_core::{calc, quickadd, search};
 
@@ -33,15 +36,27 @@ const PAGES: &[(&str, &str, char)] = &[
     ("About this PC", "ms-settings:about", g::INFO),
 ];
 
-fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, score: i32) -> Hit {
-    Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score }
+fn hit(title: &str, sub: &str, icon: IconRef, kind: &str, act: Act, score: i32) -> Hit {
+    Hit { title: title.into(), sub: sub.into(), icon, act, verb: tr("Open").into(), kind: kind.into(), more: vec![], score, key: String::new(), group: "" }
+}
+fn owned(more: Vec<(char, &'static str, Act)>) -> Vec<(char, String, Act)> {
+    more.into_iter().map(|(g, l, a)| (g, l.into(), a)).collect()
+}
+/// The menu with everything that can be done with a result.
+pub fn menu_of(h: &Hit, at: usize) -> Menu {
+    match (&h.act, &h.icon) {
+        (Act::Launch(id), _) => Menu::StartApp(id.clone()),
+        (_, IconRef::File(p)) => Menu::File(p.clone()),
+        _ => Menu::Hit(at),
+    }
 }
 
 pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
     let key = st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
     let game = id.starts_with("steam:");
     let mut h = hit(&st.app_name(id), "", IconRef::App(key), if game { tr("Game") } else { tr("App") }, Act::Launch(id.into()), score);
-    h.more = with_app(st, id).concat();
+    h.more = owned(with_app(st, id).concat());
+    h.key = format!("app:{id}");
     h
 }
 /// Where the program of an app is.
@@ -82,7 +97,7 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
 }
 /// After something was pinned or unpinned, with the results still on the screen.
 pub fn pins_changed(st: &mut State) {
-    let more: Vec<_> = st.results.iter().map(|h| if let Act::Launch(id) = &h.act { Some(with_app(st, id).concat()) } else { None }).collect();
+    let more: Vec<_> = st.results.iter().map(|h| if let Act::Launch(id) = &h.act { Some(owned(with_app(st, id).concat())) } else { None }).collect();
     for (h, more) in st.results.iter_mut().zip(more) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
@@ -90,75 +105,247 @@ pub fn pins_changed(st: &mut State) {
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
-    h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
+    h.more = owned(vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))]);
     h
 }
 
-/// Everything that can be answered at once. Files arrive later, from `file_hit`.
+/// The commands of Smooth, each with its English name, which is understood in every language.
+fn commands(st: &State) -> Vec<(&'static str, Hit)> {
+    let list: [(&'static str, char, Act); 15] = [
+        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
+        ("Clipboard", g::STASH, Act::Open(What::Clips)),
+        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
+        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
+        ("Colour picker", g::PICKER, Act::ColorPicker),
+        ("Share files", g::SHARE, Act::Open(What::Share)),
+        ("Update programs", g::DOWNLOAD, Act::Open(What::Programs)),
+        ("Focus", g::FOCUS, Act::Focus),
+        ("Weather", g::SUN, Act::Open(What::Weather)),
+        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
+        ("Lock", g::LOCK, Act::Session(Session::Lock)),
+        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
+        ("Restart", g::RESTART, Act::Session(Session::Restart)),
+        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
+    ];
+    let mut v: Vec<_> = list
+        .into_iter()
+        .filter(|c| c.0 != "Weather" || st.weather.is_some())
+        .map(|(name, glyph, act)| {
+            // What ends the work of the day does not move up to where Enter is quickly pressed.
+            let ends = matches!(act, Act::Session(Session::SignOut | Session::Restart | Session::ShutDown));
+            let mut h = hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, 0);
+            if !ends {
+                h.key = format!("command:{name}");
+            }
+            (name, h)
+        })
+        .collect();
+    v.insert(1, ("Keep awake", awake(st, None)));
+    v.extend(Part::ALL.into_iter().map(|(part, name)| {
+        let mut h = hit(tr(name), "", IconRef::Glyph(g::WINDOW), tr("Window"), Act::Tile(part), 0);
+        h.key = format!("window:{name}");
+        (name, h)
+    }));
+    v
+}
+/// Keeping the computer awake: on or off, or for as long as somebody has typed.
+fn awake(st: &State, secs: Option<i64>) -> Hit {
+    use smooth_core::i18n::exact;
+    let until = st.awake_until();
+    let on = until.is_some();
+    let title = secs.map_or(tr("Keep awake").to_string(), |s| format!("{} {}", tr("Keep awake"), exact(s)));
+    let mut h = hit(&title, until.as_deref().unwrap_or(""), IconRef::Glyph(g::EYE), tr("Command"), if on && secs.is_none() { Act::Awake(None) } else { Act::Awake(Some(secs.unwrap_or(0))) }, 0);
+    h.verb = tr(if on && secs.is_none() { "Off" } else { "On" }).into();
+    h.key = "command:Keep awake".into();
+    h.more = [1800, 3600, 2 * 3600, 4 * 3600, 8 * 3600].into_iter().map(|s| (g::TIMER, exact(s), Act::Awake(Some(s)))).collect();
+    h
+}
+/// The words that lead to an add-on or to a page of one's own.
+fn words(st: &State) -> Vec<(String, Hit)> {
+    let addons = addons::on(st).map(|a| {
+        let mut h = hit(&a.is.name, text(&a.is.about), IconRef::Glyph(addons::glyph(&a.is.glyph).unwrap_or(g::PUZZLE)), tr("Add-on"), Act::Ask(format!("{} ", a.is.word)), 0);
+        h.key = format!("addon:{}", a.id);
+        (a.is.word.clone(), h)
+    });
+    let links = st.cfg.search.links.iter().map(|l| {
+        let act = smooth_core::addons::link(&l.url, "").map_or(Act::Ask(format!("{} ", l.word)), Act::Url);
+        let mut h = hit(&l.word, &l.url, IconRef::Glyph(g::GLOBE), tr("Web"), act, 0);
+        h.key = format!("link:{}", l.word);
+        (l.word.clone(), h)
+    });
+    addons.chain(links).collect()
+}
+fn page_hit((name, url, glyph): &(&'static str, &'static str, char)) -> Hit {
+    let mut h = hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), 0);
+    h.key = format!("page:{url}");
+    h
+}
+fn layouts(st: &State) -> impl Iterator<Item = Hit> + '_ {
+    st.arrangements.iter().map(|a| {
+        let mut h = hit(&a.name, tr("Put the windows back"), IconRef::Glyph(g::WINDOW), tr("Window layout"), Act::Arrange(a.name.clone()), 0);
+        h.key = format!("layout:{}", a.name);
+        h
+    })
+}
+/// What the list shows before anything is typed.
+fn home(st: &State) -> Vec<Hit> {
+    let under = |group: &'static str, v: Vec<Hit>| v.into_iter().map(move |h| Hit { group, ..h });
+    let pinned = crate::views::start::pinned(st);
+    let commands: Vec<Hit> = words(st).into_iter().map(|w| w.1).chain(layouts(st)).chain(commands(st).into_iter().map(|c| c.1)).collect();
+    // The parts of the screen are many, and typed rather than looked for.
+    let shown = commands.iter().filter(|c| !matches!(c.act, Act::Tile(_))).cloned().collect();
+    let often = st.habits.best(smooth_platform::util::now()).into_iter().filter_map(|k| match k.strip_prefix("app:") {
+        Some(id) => (st.app(id).is_some() && !pinned.iter().any(|p| p == id)).then(|| app_hit(st, id, 0)),
+        None => commands.iter().find(|c| c.key == k).cloned().or_else(|| PAGES.iter().map(page_hit).find(|p| p.key == k)),
+    });
+    let often: Vec<Hit> = often.take(6).collect();
+    let recent = if st.cfg.search.recent { &st.recent[..st.recent.len().min(5)] } else { &[] };
+    let recent = recent.iter().map(|(name, path)| file_hit(&smooth_platform::files::Hit { name: name.clone(), path: path.clone(), folder: false })).collect();
+    let apps = if st.cfg.search.all_apps { st.apps.iter().map(|a| app_hit(st, &a.id, 0)).collect() } else { vec![] };
+    under(tr("Pinned"), pinned.iter().map(|id| app_hit(st, id, 0)).collect())
+        .chain(under(tr("Often used"), often))
+        .chain(under(tr("Recent"), recent))
+        .chain(under(tr("Commands"), shown))
+        .chain(under(tr("All apps"), apps))
+        .collect()
+}
+/// What an add-on has said, or what was last heard of it.
+fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
+    use smooth_core::addons::Deed;
+    let picture = |name: &str| IconRef::Glyph(addons::glyph(name).or_else(|| addons::glyph(&a.is.glyph)).unwrap_or(g::PUZZLE));
+    let items = match &st.asked.got {
+        Some(r) if st.asked.id == a.id => r,
+        _ => return vec![],
+    };
+    let items = match items {
+        Ok(v) => v,
+        Err(e) => {
+            let mut h = hit(text(e), &a.is.name, IconRef::Glyph(g::INFO), tr("Add-on"), Act::Open(What::Settings(Page::Addons)), 0);
+            h.verb = tr("Settings").into();
+            return vec![h];
+        }
+    };
+    let mut v = vec![];
+    for i in items {
+        let score = if a.is.whole && !rest.is_empty() {
+            // What stands below the name counts as well, but less.
+            let Some(s) = search::score(rest, &i.title).or_else(|| search::score(rest, &format!("{} {}", i.title, i.sub)).map(|s| s / 4)) else { continue };
+            s
+        } else {
+            0
+        };
+        let mut deeds = i.deeds.iter().map(|(name, d)| {
+            let (glyph, usual, act) = match d {
+                Deed::Open(u) => (if u.contains("://") { g::GLOBE } else { g::FOLDER }, tr("Open"), Act::Url(u.clone())),
+                Deed::Copy(t) => (g::COPY, tr("Copy"), Act::Copy(t.clone())),
+                Deed::Run(p, args) => (g::TERMINAL, tr("Open"), Act::Run(p.clone(), args.clone())),
+                Deed::Again(w) => (g::BOLT, tr("Open"), Act::Again(a.id.clone(), w.clone())),
+            };
+            (glyph, if name.is_empty() { usual.to_string() } else { text(name).to_string() }, act)
+        });
+        let first = deeds.next();
+        let mut h = hit(&i.title, &i.sub, picture(&i.glyph), "", Act::None, score);
+        if let Some((_, verb, act)) = first {
+            (h.verb, h.act) = (verb, act);
+        }
+        h.more = deeds.collect();
+        v.push(h);
+    }
+    if a.is.whole {
+        v.sort_by_key(|h| -h.score);
+    }
+    v
+}
+
+/// Everything that can be answered at once. Files arrive later, from `file_hit`, and so does what add-ons say.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
+    if let Some((a, rest)) = addons::meant(st, query) {
+        return said(st, a, rest);
+    }
     let q = query.trim();
     if q.is_empty() {
-        return vec![];
+        return if st.cfg.search.start == Start::List { home(st) } else { vec![] };
     }
     let mut v = vec![];
     if let Some(x) = calc::eval(q, smooth_platform::util::decimal_comma()) {
         let s = calc::show(x);
-        v.push(hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000));
+        let mut h = hit(&s, q, IconRef::Glyph(g::CALC), tr("Result"), Act::Copy(s.replace(' ', "")), 1000);
+        h.verb = tr("Copy").into();
+        v.push(h);
     }
-    let words: Vec<&str> = q.split_whitespace().collect();
+    let first = q.split_whitespace().next().unwrap_or("").to_lowercase();
+    let rest = q.split_once(char::is_whitespace).map_or("", |r| r.1.trim());
     if let Some(s) = quickadd::timer(q) {
         v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::i18n::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
     }
-    if let Some((name, url)) = search::shortcut(q) {
-        v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
+    // “keep awake 2h”, or only “awake 2h”.
+    let name = tr("Keep awake").to_lowercase();
+    let low = q.to_lowercase();
+    let long = [name.as_str(), "keep awake", "awake"].iter().find_map(|n| low.strip_prefix(n)?.strip_prefix(' ')).and_then(quickadd::duration);
+    if let Some(s) = long {
+        v.push(Hit { score: 985, ..awake(st, Some(s)) });
     }
+    if let Some(l) = st.cfg.search.links.iter().find(|l| l.word == first && !rest.is_empty()) {
+        if let Some(u) = smooth_core::addons::link(&l.url, rest) {
+            v.push(hit(&format!("{}: {rest}", l.word), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(u), 960));
+        }
+    }
+    if let Some((name, url)) = search::shortcut(q) {
+        v.push(hit(&format!("{name}: {rest}"), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
+    }
+    let now = smooth_platform::util::now();
+    let often = |h: &Hit| st.habits.boost(&h.key, now);
     for a in &st.apps {
         if let Some(s) = search::score(q, &a.name) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
-            v.push(app_hit(st, &a.id, s + known));
+            let mut h = app_hit(st, &a.id, s + known);
+            h.score += often(&h);
+            v.push(h);
         }
     }
-    let commands: [(&'static str, char, Act); 15] = [
-        ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
-        ("Lock", g::LOCK, Act::Session(Session::Lock)),
-        ("Sleep", g::MOON, Act::Session(Session::Sleep)),
-        ("Restart", g::RESTART, Act::Session(Session::Restart)),
-        ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
-        ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
-        ("Focus", g::FOCUS, Act::Focus),
-        ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
-        ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
-        ("Clipboard", g::STASH, Act::Open(What::Clips)),
-        ("Share files", g::SHARE, Act::Open(What::Share)),
-        ("Update programs", g::DOWNLOAD, Act::Open(What::Programs)),
-        ("Colour picker", g::PICKER, Act::ColorPicker),
-        ("Task Manager", g::SPEED, Act::Url("taskmgr.exe".into())),
-        ("Weather", g::SUN, Act::Open(What::Weather)),
-    ];
-    for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
-            continue;
+    let mut add = |mut h: Hit, s: Option<i32>, less: i32| {
+        if let Some(s) = s {
+            h.score = s - less + often(&h);
+            v.push(h);
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
-        }
+    };
+    for (word, h) in words(st) {
+        // The word itself means nothing else.
+        let s = if word == low { Some(1100) } else { search::score(q, &h.title).max(search::score(q, &word)) };
+        add(h, s, 10);
     }
-    for a in &st.arrangements {
-        if let Some(s) = search::score(q, &a.name) {
-            v.push(hit(&a.name, tr("Put the windows back"), IconRef::Glyph(g::WINDOW), tr("Window layout"), Act::Arrange(a.name.clone()), s - 20));
-        }
+    for (name, h) in commands(st) {
+        let s = search::score(q, &h.title).max(search::score(q, name));
+        add(h, s, 30);
     }
-    for (name, url, glyph) in PAGES {
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), tr("Windows settings"), IconRef::Glyph(*glyph), tr("Settings"), Act::Url(url.to_string()), s - 45));
-        }
+    for h in layouts(st) {
+        let s = search::score(q, &h.title);
+        add(h, s, 20);
     }
-    for w in &st.wins {
-        if q.chars().count() >= 3 {
+    for p in PAGES {
+        let h = page_hit(p);
+        let s = search::score(q, &h.title).max(search::score(q, p.0));
+        add(h, s, 45);
+    }
+    if q.chars().count() >= 3 {
+        for w in &st.wins {
             if let Some(s) = search::score(q, &w.title).filter(|s| *s > 100) {
                 let id = st.owner.get(&w.hwnd).cloned().unwrap_or_default();
                 v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
+            }
+        }
+        // What was kept for good is there to be used again.
+        for i in st.stash.items.iter().filter(|i| i.pinned) {
+            if let smooth_core::stash::StashKind::Text(t) = &i.kind {
+                let start: String = t.chars().take(200).collect();
+                if let Some(s) = search::score(q, &start).filter(|s| *s > 100) {
+                    let mut h = hit(&crate::views::clips::title(i), "", IconRef::Glyph(g::PASTE), tr("Clipboard"), Act::Paste(i.id), s - 60);
+                    h.verb = tr("Paste").into();
+                    h.more = vec![(g::COPY, tr("Copy").into(), Act::StashCopy(i.id))];
+                    v.push(h);
+                }
             }
         }
     }
@@ -169,6 +356,10 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
     if q.chars().count() >= 2 {
         v.push(hit(q, tr("Search programs to install"), IconRef::Glyph(g::DOWNLOAD), "", Act::FindProgram(q.into()), 39));
+        for a in addons::on(st) {
+            let icon = IconRef::Glyph(addons::glyph(&a.is.glyph).unwrap_or(g::PUZZLE));
+            v.push(hit(q, &tr("Search with {}").replace("{}", &a.is.name), icon, tr("Add-on"), Act::Ask(format!("{} {q}", a.is.word)), 38));
+        }
     }
     sort(&mut v);
     v
@@ -179,7 +370,7 @@ pub fn sort(v: &mut [Hit]) {
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
-    if !v.is_empty() {
+    if !v.is_empty() && !query.trim().is_empty() && addons::meant(st, query).is_none() {
         v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
         sort(&mut v);
     }
@@ -208,7 +399,6 @@ mod tests {
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
-        assert!(results(&st, "  ").is_empty());
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {
@@ -219,7 +409,69 @@ mod tests {
         st.cfg.bar.start_pins = Some(vec!["notepad".into()]);
         pins_changed(&mut st);
         assert!(can(&st, false) && !can(&st, true));
-        assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| h.more.is_empty()));
+        assert!(st.results.iter().filter(|h| !matches!(h.act, Act::Launch(_))).all(|h| !h.more.iter().any(|m| matches!(m.2, Act::StartPin(..)))));
+    }
+    #[test]
+    fn what_is_used_often_comes_first() {
+        let mut st = state();
+        assert_eq!(results(&st, "not")[0].title, "Notion");
+        let now = smooth_platform::util::now();
+        for _ in 0..3 {
+            st.habits.add("app:notepad", now);
+        }
+        assert_eq!(results(&st, "not")[0].title, "Notepad");
+        assert_eq!(results(&st, "notion")[0].title, "Notion");
+        // It has a place of its own, too, unless it is pinned anyway.
+        let groups = |st: &State| results(st, "").iter().filter(|h| h.title == "Notepad").map(|h| h.group).collect::<Vec<_>>();
+        assert_eq!(groups(&st), ["Often used", "All apps"]);
+        st.cfg.bar.start_pins = Some(vec!["notepad".into()]);
+        assert_eq!(groups(&st), ["Pinned", "All apps"]);
+        // Nobody wants to restart the computer by pressing Win and Enter.
+        assert!(commands(&st).iter().filter(|c| matches!(c.1.act, Act::Session(Session::Restart | Session::ShutDown | Session::SignOut))).all(|c| c.1.key.is_empty()));
+        st.cfg.search.start = Start::Tiles;
+        assert!(results(&st, "").is_empty());
+    }
+    #[test]
+    fn keeping_awake_and_parts_of_the_screen() {
+        let mut st = state();
+        let act = |st: &State, q: &str| results(st, q)[0].act.clone();
+        assert!(matches!(act(&st, "keep awake"), Act::Awake(Some(0))));
+        assert!(matches!(act(&st, "awake 2h"), Act::Awake(Some(7200))));
+        st.awake = Some(None);
+        assert!(matches!(act(&st, "keep awake"), Act::Awake(None)));
+        assert!(matches!(act(&st, "left half"), Act::Tile(Part::Left)));
+    }
+    #[test]
+    fn a_word_asks_an_add_on() {
+        use smooth_core::addons::{Addon, Deed, Item, Manifest};
+        let mut st = state();
+        st.addons = vec![Addon { id: "ssh".into(), is: Manifest { name: "SSH".into(), word: "ssh".into(), whole: true, ..Default::default() }, ..Default::default() }];
+        assert!(!results(&st, "ssh").iter().any(|h| matches!(h.act, Act::Ask(_))), "not while it is off");
+        st.cfg.addons.on = vec!["ssh".into()];
+        assert!(matches!(&results(&st, "ssh")[0].act, Act::Ask(t) if t == "ssh "));
+        assert!(results(&st, "ssh ").is_empty(), "it has not said anything yet");
+        let item = |t: &str, s: &str| Item {
+            title: t.into(),
+            sub: s.into(),
+            deeds: vec![("Connect".into(), Deed::Run("wt.exe".into(), vec!["ssh".into(), t.into()])), (String::new(), Deed::Copy(t.into()))],
+            ..Default::default()
+        };
+        st.asked = Asked { id: "ssh".into(), got: Some(Ok(vec![item("web01", "prod"), item("db01", "prod web"), item("mail", "")])), ..Default::default() };
+        let titles = |q: &str| results(&st, q).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        assert_eq!(titles("ssh "), ["web01", "db01", "mail"]);
+        assert_eq!(titles("SSH web"), ["web01", "db01"]);
+        let h = &results(&st, "ssh mail")[0];
+        assert!(h.verb == "Connect" && h.more.len() == 1 && matches!(&h.act, Act::Run(p, a) if p == "wt.exe" && a[1] == "mail"));
+        assert!(results(&st, "backup").iter().any(|h| matches!(&h.act, Act::Ask(t) if t == "ssh backup")));
+        st.asked.got = Some(Err("401".into()));
+        assert!(matches!(results(&st, "ssh ")[0].act, Act::Open(What::Settings(Page::Addons))));
+    }
+    #[test]
+    fn a_page_of_ones_own() {
+        let mut st = state();
+        st.cfg.search.links = vec![smooth_core::config::Link { word: "wiki2".into(), url: "https://a/?q={query}".into() }];
+        assert!(matches!(&results(&st, "wiki2 b c")[0].act, Act::Url(u) if u == "https://a/?q=b%20c"));
+        assert!(matches!(&results(&st, "wiki2")[0].act, Act::Ask(t) if t == "wiki2 "));
     }
     #[test]
     fn an_app_can_be_found_and_removed() {
@@ -248,7 +500,7 @@ mod tests {
                 }
             }
         }
-        let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).collect();
+        let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).chain(commands(&state()).iter().map(|c| c.0.to_string())).collect();
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);

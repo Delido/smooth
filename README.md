@@ -50,13 +50,18 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
-of their own (`timer 10`, `yt lo-fi`, `gh rust`), and the web. A right click on an app pins it, runs it as administrator, shows where
-its file is, or uninstalls it.
+of their own (`timer 10`, `awake 2h`, `yt lo-fi`, `gh rust`), and the web. It is one list for the keyboard: arrows to choose, <kbd>Enter</kbd>
+to open, <kbd>Ctrl</kbd>+<kbd>K</kbd> for whatever else can be done, such as running an app as administrator, showing its file, or
+uninstalling it. What you use often moves up. If you like a menu with tiles better, choose it under *Settings → Start & search*.
+
+**Add-ons** answer in the search as well: type `ssh web` and connect, or find something in OneDev, Paperless-ngx or BookStack. They are small
+scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
 
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
 **Window layouts** remember where your windows are, under a name of your choice, and put them back there: from the menu of the bar, or by
-typing the name in the search. While a game fills the screen, notifications wait until it is over.
+typing the name in the search. `left half`, `right third` or `next screen` in the search put a window there. With *Settings → Shortcuts → Hold
+Alt and drag*, windows can be moved and resized from anywhere in them. While a game fills the screen, notifications wait until it is over.
 
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
 quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
@@ -168,9 +173,10 @@ else talks to the network only once you switch it on:
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
+| Add-ons | what you type after the word of one that you switched on, to the server you entered for it |
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
-pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
+pin one. What you open often is counted in a file on your computer, which can be switched off too. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
 leaves out what password managers mark as private. AI plan limits come from files T3 Code, the Claude app and Codex keep on
 your computer and from the status line of Claude Code, which you can connect and disconnect in the settings; Smooth never
 signs in anywhere for them. The pictures of people in notifications come from the list of notifications Windows keeps, which

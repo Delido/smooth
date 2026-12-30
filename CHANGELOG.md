@@ -3,6 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.13.0
+
+### New
+
+- The Windows key opens a list that is made for the keyboard: what you pinned, what you use often, recent files, commands and all apps, and below it what
+  Enter does. Ctrl+K shows everything else that can be done with a line. The menu with tiles is still there: Settings → Start & search.
+- What you open often moves up in the search. This is only counted on your computer, and can be switched off.
+- Add-ons: small scripts that answer in the search. SSH, OneDev, Paperless-ngx and BookStack are included; switch them on under Settings → Add-ons. Then
+  `ssh web` finds a computer from your `.ssh/config` and connects to it. You can write your own in PowerShell or any other language. Tokens are kept encrypted.
+- Pages of your own: give an address with a search a word, and `wiki backup` opens the right page.
+- Keep awake: type `keep awake` or `awake 2h` in the search, or use the switch next to the power plans. An eye on the bar shows that the computer does not sleep.
+- Put a window into a half, a third or a quarter of the screen, into the middle or onto the next screen by typing it in the search.
+- Hold Alt and drag to move or resize a window from anywhere in it. This is off at first; switch it on under Settings → Shortcuts.
+- Texts you keep in the clipboard list are found by the search.
+
 ## 0.12.0
 
 ### New

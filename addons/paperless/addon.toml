@@ -1,0 +1,14 @@
+name = "Paperless"
+word = "paper"
+glyph = "file"
+about = "Documents in Paperless-ngx, by what is written in them"
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "https://paperless.example.com"
+
+[[settings]]
+key = "token"
+name = "Access token"
+secret = true

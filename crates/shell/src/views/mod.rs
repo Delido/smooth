@@ -157,7 +157,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         What::Programs => ("programs".into(), format!("{:?}", (st.programs.shelf, st.programs.only))),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
+        What::Start => (if st.cfg.search.start == smooth_core::config::Start::List { "start".into() } else { format!("start{}", st.draft(Field::Search).is_empty()) }, String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         w => (format!("{w:?}"), String::new()),

@@ -1,0 +1,5 @@
+name = "SSH"
+word = "ssh"
+glyph = "terminal"
+about = "Computers from your .ssh/config, in a terminal"
+whole = true

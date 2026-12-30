@@ -88,6 +88,11 @@ pub mod g {
     pub const PACKAGE: char = '\u{E7B8}';
     pub const SHARE: char = '\u{E72D}';
     pub const STOP: char = '\u{E71A}';
+    pub const TERMINAL: char = '\u{E756}';
+    pub const COMPUTER: char = '\u{E977}';
+    pub const BOOK: char = '\u{E82D}';
+    pub const PUZZLE: char = '\u{EA86}';
+    pub const EYE: char = '\u{E7B3}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
@@ -323,7 +328,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let empty = Default::default();
         let t = self.st.drafts.get(&f).unwrap_or(&empty);
         let on = self.st.field == Some(f);
-        let secret = f == Field::WifiPassword;
+        let secret = f.secret();
         let mask = |s: String| if secret { "•".repeat(s.chars().count()) } else { s };
         let shown = mask(if on { t.display_text() } else { t.text.clone() });
         if shown.is_empty() {

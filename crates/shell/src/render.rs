@@ -103,7 +103,30 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Notes;
             What::Home
         }
-        "start" => What::Start,
+        "start" | "start-tiles" | "start-menu" | "start-addon" => {
+            if name == "start-tiles" {
+                st.cfg.search.start = smooth_core::config::Start::Tiles;
+            }
+            st.addons = crate::addons::demo();
+            st.cfg.addons.on = st.addons.iter().map(|a| a.id.clone()).collect();
+            st.field = Some(Field::Search);
+            if name == "start-addon" {
+                st.drafts.insert(Field::Search, TextBox::new("ssh "));
+                st.asked = crate::addons::demo_hosts();
+            }
+            st.results = crate::search::results(st, st.draft(Field::Search));
+            if name == "start-menu" {
+                st.selected = st.results.iter().position(|h| h.key == "command:Keep awake").unwrap_or(0);
+                return Some(vec![What::Menu(Menu::Hit(st.selected))]);
+            }
+            What::Start
+        }
+        "settings-addons" => {
+            st.addons = crate::addons::demo();
+            st.cfg.addons.on = vec!["ssh".into(), "onedev".into(), "bookstack".into()];
+            st.cfg.addons.values.insert("bookstack.token".into(), "x".into());
+            What::Settings(Page::Addons)
+        }
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);

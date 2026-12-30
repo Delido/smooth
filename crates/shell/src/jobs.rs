@@ -58,6 +58,10 @@ pub enum Msg {
     /// Files to send, and to whom if that is clear.
     Chosen(Option<String>, Vec<String>),
     Files(String, Vec<os::files::Hit>),
+    /// The add-ons in the folder of the user, and those that come with Smooth.
+    Addons(Vec<Result<smooth_core::addons::Addon, (String, String)>>, Vec<smooth_core::addons::Addon>),
+    /// What one says. Without a number it was not a search.
+    Addon(Option<u64>, Result<smooth_core::addons::Answer, String>),
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),

@@ -63,6 +63,15 @@ choice!(
     /// The date next to the clock: only the day, in numbers, with the name of the month, or none.
     DateShows { Day, Numbers, Words, Off }
 );
+choice!(
+    /// Alt and the mouse on a window. `Right`: the right button moves it and the middle one resizes it, so that Alt+click stays with
+    /// the program. `Left`: the left one moves, the right one resizes.
+    Drag { Off, Right, Left }
+);
+choice!(
+    /// What the Windows key opens: a list to choose from by keyboard, or tiles.
+    Start { List, Tiles }
+);
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
@@ -186,6 +195,7 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub packages: Packages,
+    pub addons: Addons,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -201,6 +211,9 @@ pub struct General {
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
+    pub alt_drag: Drag,
+    /// Keeping the computer awake keeps the screen on as well.
+    pub awake_screen: bool,
     pub clock: Clock,
     pub date: DateShows,
     /// With the name of the day.
@@ -304,11 +317,22 @@ pub struct WeatherCfg {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchCfg {
+    pub start: Start,
+    /// Put first what is used often.
+    pub learn: bool,
     pub engine: Engine,
     pub files: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    pub links: Vec<Link>,
+}
+/// A page with a word for it. `{query}` in the address is what is typed after the word.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Link {
+    pub word: String,
+    pub url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -370,6 +394,8 @@ impl Default for General {
             alt_tab: true,
             media_keys: true,
             clips_key: true,
+            alt_drag: Drag::Off,
+            awake_screen: true,
             clock: Clock::Auto,
             date: DateShows::Day,
             weekday: true,
@@ -434,7 +460,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { start: Start::List, learn: true, engine: Engine::Google, files: true, recent: true, all_apps: true, links: vec![] }
     }
 }
 impl Default for Alerts {
@@ -455,6 +481,16 @@ pub struct Packages {
     pub off: Vec<Source>,
     /// Updates nobody wants to hear about, by `Package::key`.
     pub ignored: Vec<String>,
+}
+
+/// Scripts that answer in the search.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Addons {
+    /// Only these are run.
+    pub on: Vec<String>,
+    /// Their settings, by `addon.key`. Secrets are encrypted for this user of this computer.
+    pub values: BTreeMap<String, String>,
 }
 
 impl Default for Feeds {
@@ -509,6 +545,7 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             packages: section(&t, "packages"),
+            addons: section(&t, "addons"),
         };
         c.repair();
         c
@@ -558,6 +595,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pages_and_addons_are_kept() {
+        let mut c = Config::default();
+        c.search.links = vec![Link { word: "wiki".into(), url: "https://a/?q={query}".into() }, Link { word: "b".into(), url: "https://b".into() }];
+        c.addons.on = vec!["ssh".into()];
+        c.addons.values.insert("onedev.server".into(), "https://dev".into());
+        c.general.alt_drag = Drag::Left;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        assert_eq!(Config::parse("[search]\nengine = \"bing\"").search.start, Start::List);
+    }
     #[test]
     fn sources_that_are_off() {
         let mut c = Config::default();

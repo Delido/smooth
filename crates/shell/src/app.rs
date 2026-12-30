@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Drag, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -22,7 +22,7 @@ use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, taskbar, tray, util, wins};
+use smooth_platform::{audio, drag, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -64,6 +64,10 @@ pub enum Tick {
     Switcher,
     Apps,
     Files,
+    /// What is typed is for an add-on.
+    Addon,
+    /// The computer may sleep again.
+    Awake,
     /// Look in the package managers for what is typed there.
     Packages,
     /// Are there updates for programs?
@@ -117,6 +121,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub habits: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -242,6 +247,8 @@ pub struct App {
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
+    /// A menu opened by a key begins with its first line.
+    pub focus_first: bool,
     apps_at: Option<Instant>,
     /// The taskbar of Explorer we have dealt with.
     explorer: isize,
@@ -281,6 +288,7 @@ impl App {
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
         st.arrangements = store::load(&file("layouts.json"));
+        st.habits = store::load(&file("habits.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
@@ -353,6 +361,7 @@ impl App {
             sketch: None,
             taking: None,
             reveal: false,
+            focus_first: false,
             apps_at: None,
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
@@ -381,6 +390,7 @@ impl App {
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
         a.refresh_apps();
+        crate::addons::look(&a.link);
         a.wallpaper();
         a.power();
         let now = Instant::now();
@@ -675,10 +685,12 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && q.chars().count() >= 2 {
+                if self.st.cfg.search.files && crate::addons::meant(&self.st, self.st.draft(Field::Search)).is_none() && q.chars().count() >= 2 {
                     jobs::files(&self.link, q);
                 }
             }
+            Tick::Addon => self.ask_addon(),
+            Tick::Awake => self.keep_awake(None),
             Tick::Packages => self.search_programs(),
             Tick::Programs => self.watch_programs(),
             Tick::Share => self.look_for_peers(),
@@ -1150,6 +1162,7 @@ impl App {
             }
             Msg::Recent(v) => {
                 st.recent = v;
+                self.refresh_search();
                 self.dirty |= topic::SEARCH;
             }
             Msg::Files(q, v) => {
@@ -1160,6 +1173,8 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Addons(own, shipped) => self.found_addons(own, shipped),
+            Msg::Addon(turn, r) => self.addon_said(turn, r),
             Msg::Weather(w) => match w {
                 Some(w) => {
                     st.weather = Some(w);
@@ -1389,11 +1404,14 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
+        // A game that fills the screen has the mouse to itself.
+        let drag = if on && !self.playing { g.alt_drag } else { Drag::Off };
+        if win_only || alt_tab || drag != Drag::Off || on && (g.win_key || g.media_keys || clips) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
         }
+        drag::set(drag);
     }
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
@@ -1436,14 +1454,11 @@ impl App {
         self.apps_again = vec![10_000, 4000];
         self.later(Tick::Apps, ms);
     }
-    fn refresh_search(&mut self) {
+    pub fn refresh_search(&mut self) {
         if self.panel() != Some(&What::Start) {
             return;
         }
         let q = self.st.draft(Field::Search).to_string();
-        if q.trim().is_empty() {
-            return;
-        }
         self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
         self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
     }
@@ -1796,7 +1811,8 @@ impl App {
         match w {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
-                (self.st.results, self.st.selected) = (vec![], 0);
+                self.stale_addon();
+                (self.st.results, self.st.selected) = (crate::search::results(&self.st, ""), 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -1842,6 +1858,8 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
+                self.fill_addon_fields();
+                crate::addons::look(&self.link);
             }
             _ => {}
         }
@@ -2245,6 +2263,34 @@ impl App {
         }
         self.say(&tr("“{}” is back").replace("{}", name), &body);
     }
+    /// Do not let the computer go to sleep: for so many seconds, until it is switched off (0), or no longer.
+    pub fn keep_awake(&mut self, secs: Option<i64>) {
+        self.cancel(Tick::Awake);
+        let secs = secs.map(|s| s.clamp(0, 7 * 86400));
+        self.st.awake = secs.map(|s| (s > 0).then(|| util::local_now() + s));
+        if let Some(s) = secs.filter(|s| *s > 0) {
+            self.after(Tick::Awake, s as u64 * 1000);
+        }
+        power::stay_awake(secs.is_some(), self.st.cfg.general.awake_screen);
+        let until = self.st.awake_until();
+        self.say(tr("Keep awake"), until.as_deref().unwrap_or(tr("Off")));
+        self.dirty |= topic::POWER | topic::SEARCH;
+    }
+    /// Put the window that was in front of the search into a part of its screen.
+    pub fn tile(&mut self, part: smooth_core::grab::Part) {
+        let h = Some(self.before()).filter(|h| *h != 0).unwrap_or_else(wins::foreground);
+        self.close(true);
+        let pid = wins::pid(util::hwnd(h));
+        if !wins::exists(h) || wins::is_shell(pid) || pid == std::process::id() || self.run.hands_off {
+            return self.say(tr("There is no window to move"), "");
+        }
+        if wins::elevated(pid) && !wins::elevated(std::process::id()) {
+            return self.say(tr("Windows did not allow it"), &wins::title(h));
+        }
+        util::thread("tile", move || {
+            wins::tile(h, part);
+        });
+    }
     fn put_back(&mut self) {
         let f = file("places.json");
         let was: store::Places = store::load(&f);
@@ -2304,7 +2350,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (g.alt_drag, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2354,6 +2400,16 @@ impl App {
             self.door();
         }
         self.sources_changed(&was);
+        if was.addons != now.addons {
+            self.st.asked = Asked { turn: self.st.asked.turn + 1, ..Asked::default() };
+        }
+        if was.search.learn && !now.search.learn {
+            self.st.habits = Default::default();
+            self.unsaved.habits = true;
+        }
+        if was.general.awake_screen != now.general.awake_screen && self.st.awake.is_some() {
+            power::stay_awake(true, now.general.awake_screen);
+        }
         let updates = |c: &Config| c.bar.order.contains(&Island::Programs);
         if updates(&now) && !updates(&was) {
             self.later(Tick::Programs, 0);
@@ -2380,6 +2436,9 @@ impl App {
         if u.stash {
             ok &= store::save(&file("stash.json"), &st.stash).is_ok();
         }
+        if u.habits {
+            ok &= store::save(&file("habits.json"), &st.habits).is_ok();
+        }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
         }
@@ -2397,6 +2456,7 @@ impl App {
         self.screen_time();
         self.save();
         audio::stop_listening();
+        drag::set(Drag::Off);
         keys::stop();
         tray::stop();
         if !self.run.trial {

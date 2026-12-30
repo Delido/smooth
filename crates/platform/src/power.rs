@@ -20,6 +20,18 @@ pub struct Battery {
     pub saver: bool,
     pub minutes: Option<u32>,
 }
+/// Whether the computer may go to sleep by itself. Counts for the thread that says it, until that thread ends.
+pub fn stay_awake(on: bool, screen: bool) {
+    use windows::Win32::System::Power::*;
+    let how = match (on, screen) {
+        (false, _) => ES_CONTINUOUS,
+        (true, false) => ES_CONTINUOUS | ES_SYSTEM_REQUIRED,
+        (true, true) => ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED,
+    };
+    unsafe {
+        SetThreadExecutionState(how);
+    }
+}
 pub fn battery() -> Option<Battery> {
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s).ok()? };

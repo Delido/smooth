@@ -98,6 +98,15 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
         Menu::File(path) => {
             vec![i(g::WINDOW, tr("Open"), Act::Url(path.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone())), i(g::COPY, tr("Copy the path"), Act::Copy(path.clone()))]
         }
+        Menu::Hit(at) => {
+            let Some(h) = st.results.get(*at) else { return vec![] };
+            let mut v = vec![i(g::RIGHT, &h.verb, Act::Result(*at))];
+            if !h.more.is_empty() {
+                v.push(None);
+            }
+            v.extend(h.more.iter().map(|(glyph, label, act)| Some(Item { glyph: *glyph, label: label.clone(), act: act.clone(), bad: *glyph == g::DELETE })));
+            v
+        }
         Menu::Bar => {
             let mut v = vec![];
             if st.update.newer().is_some() {

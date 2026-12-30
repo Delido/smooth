@@ -355,6 +355,53 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
         true
     }
 }
+/// Put it into a part of its screen, or onto the next one. Waits for a maximised window to get its size back, so not for the
+/// thread of the interface. `false` when Windows does not allow it.
+pub fn tile(h: isize, to: smooth_core::grab::Part) -> bool {
+    use smooth_core::grab::Part;
+    let w = hwnd(h);
+    unsafe {
+        if to == Part::Full {
+            return ShowWindowAsync(w, SW_MAXIMIZE).as_bool();
+        }
+        if to == Part::Next {
+            let all = crate::util::monitors();
+            let here = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize;
+            let i = all.iter().position(|m| m.id == here).unwrap_or(0);
+            let m = &all[(i + 1) % all.len().max(1)];
+            if m.id == here {
+                return true;
+            }
+            return landing(h, m.x + m.w / 2, m.y + m.h / 2).is_some_and(|mut l| {
+                // In the middle, not hanging from the pointer.
+                let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                if !l.maximized && GetMonitorInfoW(HMONITOR(m.id as _), &mut i).as_bool() {
+                    l.place = Part::Centre.of(from(i.rcWork), (l.place.w, l.place.h));
+                }
+                move_to(h, &l)
+            });
+        }
+        if IsZoomed(w).as_bool() || IsIconic(w).as_bool() {
+            let _ = ShowWindowAsync(w, SW_RESTORE);
+            for _ in 0..40 {
+                if !IsZoomed(w).as_bool() && !IsIconic(w).as_bool() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        let (mut r, mut q) = (RECT::default(), RECT::default());
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetWindowRect(w, &mut r).is_err() || !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+            return false;
+        }
+        let seen = DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_ok();
+        let [l, t, rr, b] = if seen { [q.left - r.left, q.top - r.top, r.right - q.right, r.bottom - q.bottom].map(|e| e.max(0) as f32) } else { [0.0; 4] };
+        let now = from(r);
+        let p = to.of(from(i.rcWork), (now.w - l - rr, now.h - t - b));
+        move_to(h, &Landing::at(rect(p.x - l, p.y - t, p.w + l + rr, p.h + t + b), false))
+    }
+}
 impl Landing {
     /// A place that was remembered.
     pub fn at(place: Rect, maximized: bool) -> Landing {

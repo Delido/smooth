@@ -301,6 +301,10 @@ pub fn decimal_comma() -> bool {
 pub fn tr(en: &'static str) -> &'static str {
     current().texts().one.get(en).copied().unwrap_or(en)
 }
+/// A text that comes from elsewhere, like the name of a button of an add-on: in the language in use if it is a known one.
+pub fn text(en: &str) -> &str {
+    current().texts().one.get(en).copied().unwrap_or(en)
+}
 /// Whether every language other than English has this text.
 pub fn known(en: &str) -> bool {
     LOCALES.iter().skip(1).all(|l| l.texts().one.contains_key(en))

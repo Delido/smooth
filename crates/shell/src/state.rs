@@ -77,6 +77,8 @@ pub enum Menu {
     Arrangements,
     Arrangement(String),
     Stash(u64),
+    /// What can be done with one of the results of the search.
+    Hit(usize),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
     /// A program in the list of those from package managers.
@@ -92,6 +94,7 @@ pub enum Page {
     Bar,
     Home,
     Search,
+    Addons,
     Alerts,
     Keys,
     Ai,
@@ -101,7 +104,8 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Packages, Page::Privacy, Page::About];
+    pub const ALL: [Page; 13] =
+        [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Addons, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Packages, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -133,6 +137,16 @@ pub enum Field {
     Programs,
     /// The name for an arrangement of windows.
     Arrangement,
+    /// A page of one's own for the search.
+    Link,
+    /// A setting of an add-on, by their numbers, and one that is not shown.
+    Addon(u8, u8),
+    Secret(u8, u8),
+}
+impl Field {
+    pub fn secret(self) -> bool {
+        matches!(self, Field::WifiPassword | Field::Secret(..))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -246,6 +260,18 @@ pub enum Act {
     Submit(Field),
     Slide(Slide),
     Result(usize),
+    /// Type this into the search.
+    Ask(String),
+    /// Start a program with these arguments.
+    Run(String, Vec<String>),
+    /// Have the script of an add-on do something.
+    Again(String, String),
+    /// Show where add-ons of the user go.
+    AddonFolder,
+    /// Put the window that was in front there.
+    Tile(smooth_core::grab::Part),
+    /// Do not let the computer sleep for so many seconds, or until this is switched off (0), or no longer.
+    Awake(Option<i64>),
     Session(Session),
     Wifi(bool),
     RefreshWifi,
@@ -297,10 +323,28 @@ pub struct Hit {
     pub sub: String,
     pub icon: IconRef,
     pub act: Act,
-    pub kind: &'static str,
+    /// What `act` does, in a word.
+    pub verb: String,
+    pub kind: String,
     /// Further things to do: glyph, name, action.
-    pub more: Vec<(char, &'static str, Act)>,
+    pub more: Vec<(char, String, Act)>,
     pub score: i32,
+    /// Under what it is remembered how often this is used; empty when it is not.
+    pub key: String,
+    /// The heading it stands under while nothing is typed.
+    pub group: &'static str,
+}
+
+/// What an add-on was asked last, and what it said.
+#[derive(Clone, Debug, Default)]
+pub struct Asked {
+    pub id: String,
+    pub query: String,
+    pub turn: u64,
+    pub busy: bool,
+    /// Since the search was opened.
+    pub fresh: bool,
+    pub got: Option<Result<Vec<smooth_core::addons::Item>, String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -612,6 +656,13 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub arrangements: Vec<smooth_core::arrange::Arrangement>,
+    pub habits: smooth_core::habits::Habits,
+    pub addons: Vec<smooth_core::addons::Addon>,
+    /// Folders that are none, and why.
+    pub addons_broken: Vec<(String, String)>,
+    pub asked: Asked,
+    /// The computer is kept awake: until when, in local time.
+    pub awake: Option<Option<i64>>,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -702,6 +753,11 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             arrangements: vec![],
+            habits: Default::default(),
+            addons: vec![],
+            addons_broken: vec![],
+            asked: Asked::default(),
+            awake: None,
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),
@@ -731,6 +787,11 @@ impl State {
             Clock::H24 => true,
             Clock::H12 => false,
         }
+    }
+    /// How long the computer is kept awake, in words.
+    pub fn awake_until(&self) -> Option<String> {
+        use smooth_core::i18n::tr;
+        self.awake.map(|t| t.map_or(tr("Until you switch it off").into(), |t| tr("Until {}").replace("{}", &self.clock(minutes(t)))))
     }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())

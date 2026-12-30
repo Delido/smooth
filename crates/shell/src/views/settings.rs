@@ -25,6 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
+        Page::Addons => (g::PUZZLE, tr("Add-ons")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
@@ -240,6 +241,9 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.toggle(tr("Keep the screen on as well"), tr("While the computer is kept awake. Type “keep awake” or “awake 2h” in the search"), cfg.general.awake_screen, |c| {
+                c.general.awake_screen ^= true
+            });
             l.section(tr("Games"));
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
             l.toggle(tr("Hold notifications back"), tr("Afterwards the pill says how many there were. Login codes still come"), cfg.games.quiet, |c| c.games.quiet ^= true);
@@ -358,10 +362,44 @@ fn rows(l: &mut List, p: Page) {
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
+            l.pick(tr("The Windows key opens"), "", picks!(cfg.search.start, search.start; tr("A list") => Start::List, tr("Tiles") => Start::Tiles));
+            l.toggle(tr("Put first what I use often"), tr("Only counted on this computer, and forgotten when switched off"), cfg.search.learn, |c| c.search.learn ^= true);
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            l.section(tr("Pages of your own"));
+            for k in &cfg.search.links {
+                let gone = k.word.clone();
+                l.button(&k.word, &k.url, tr("Remove"), Act::Set(Rc::new(move |c| c.search.links.retain(|x| x.word != gone))));
+            }
+            l.field(tr("Add a page"), tr("A word, then the address with {query}"), Field::Link, "wiki https://…?q={query}");
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+        }
+        Page::Addons => {
+            l.note(tr("Scripts that answer in the search. Type the word of one and a space, and then what you are looking for. They only run while you ask them something."));
+            for (i, a) in st.addons.iter().enumerate() {
+                let on = cfg.addons.on.contains(&a.id);
+                let id = a.id.clone();
+                let sub = format!("{} · {}", a.is.word, smooth_core::i18n::text(&a.is.about));
+                l.switch(&a.is.name, &sub, on, Act::Set(Rc::new(move |c| if on { c.addons.on.retain(|x| *x != id) } else { c.addons.on.push(id.clone()) })));
+                for (j, s) in a.is.settings.iter().enumerate().filter(|_| on) {
+                    let name = format!("{}: {}", a.is.name, smooth_core::i18n::text(if s.name.is_empty() { &s.key } else { &s.name }));
+                    let key = crate::addons::key(&a.id, &s.key);
+                    if !s.secret {
+                        l.field(&name, "", Field::Addon(i as u8, j as u8), &s.hint);
+                    } else if cfg.addons.values.contains_key(&key) {
+                        l.button(&name, tr("Saved, and encrypted for you on this computer"), tr("Remove"), Act::Set(Rc::new(move |c| _ = c.addons.values.remove(&key))));
+                    } else {
+                        l.field(&name, "", Field::Secret(i as u8, j as u8), &s.hint);
+                    }
+                }
+            }
+            for (id, why) in &st.addons_broken {
+                l.button(id, &format!("{}: {why}", tr("Cannot be used")), tr("Open folder"), Act::Url(crate::addons::folder().join(id).to_string_lossy().into_owned()));
+            }
+            l.section(tr("Add-ons of your own"));
+            l.button(tr("Folder for them"), tr("One folder for each, with an addon.toml and a script"), tr("Open folder"), Act::AddonFolder);
+            l.button(tr("How to write one"), "", tr("Open"), Act::Url(crate::addons::HOW_TO.into()));
         }
         Page::Alerts => {
             l.section(tr("Notifications"));
@@ -397,6 +435,12 @@ fn rows(l: &mut List, p: Page) {
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
             );
+            l.section(tr("Windows and the mouse"));
+            l.pick(
+                tr("Hold Alt and drag"),
+                if cfg.general.alt_drag == Drag::Left { tr("Left button moves, right one resizes") } else { tr("Right button moves, middle one resizes") },
+                picks!(cfg.general.alt_drag, general.alt_drag; tr("Off") => Drag::Off, tr("Right button") => Drag::Right, tr("Left button") => Drag::Left),
+            );
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
@@ -408,6 +452,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + V", tr("What you copied")),
                 ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
+                ("Ctrl + K", tr("What else can be done with a result")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),
                 ("Esc", tr("Close")),
             ] {
@@ -545,6 +590,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.note(tr(ASKED));
+            l.note(tr("Add-ons ask the servers you enter for them, and only while you search with them."));
             l.note(tr("While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted."));
             for k in st.share.known.iter().filter(|k| k.trusted) {
                 l.button(&k.name, tr("Accepted without asking"), tr("Forget"), Act::Hand(Hand::Forget(k.key.clone())));

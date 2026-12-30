@@ -1,0 +1,14 @@
+name = "OneDev"
+word = "onedev"
+glyph = "code"
+about = "Projects, issues, pull requests and builds"
+
+[[settings]]
+key = "server"
+name = "Address"
+hint = "https://onedev.example.com"
+
+[[settings]]
+key = "token"
+name = "Access token"
+secret = true

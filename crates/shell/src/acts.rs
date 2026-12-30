@@ -283,8 +283,37 @@ impl App {
             Act::Submit(f) => self.submit(f),
             Act::Result(i) => {
                 if let Some(h) = self.st.results.get(i).cloned() {
+                    self.learn(&h.key);
                     self.act(h.act, at);
                 }
+            }
+            Act::Ask(words) => {
+                if self.panel() != Some(&What::Start) {
+                    self.open(What::Start, Some(at.monitor), None);
+                }
+                self.st.drafts.insert(Field::Search, TextBox::new(&words));
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::EDIT;
+                self.edited(Field::Search);
+            }
+            Act::Run(program, args) => {
+                self.expect();
+                self.close(false);
+                util::thread("launch", move || {
+                    util::run(&program, &smooth_core::addons::line(&args), false);
+                });
+            }
+            Act::AddonFolder => {
+                let _ = std::fs::create_dir_all(crate::addons::folder());
+                self.act(Act::Url(crate::addons::folder().to_string_lossy().into_owned()), at);
+            }
+            Act::Again(id, words) => self.addon_again(&id, words),
+            Act::Tile(part) => self.tile(part),
+            Act::Awake(secs) => {
+                if self.panel() == Some(&What::Start) {
+                    self.close(true);
+                }
+                self.keep_awake(secs)
             }
 
             Act::Session(s) => {
@@ -468,6 +497,14 @@ impl App {
         }
     }
 
+    /// Remember that this was chosen in the search.
+    fn learn(&mut self, key: &str) {
+        if self.st.cfg.search.learn && !key.is_empty() {
+            self.st.habits.add(key, util::now());
+            self.unsaved.habits = true;
+            self.after(Tick::Save, 3000);
+        }
+    }
     fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
@@ -626,6 +663,18 @@ impl App {
                     self.keep_windows(Some(text));
                 }
             }
+            Field::Link => {
+                let Some((word, url)) = text.split_once(char::is_whitespace).map(|(w, u)| (w.to_lowercase(), u.trim().to_string())) else { return };
+                if !url.contains("://") && !std::path::Path::new(&url).exists() {
+                    return self.say(tr("That is no address"), &url);
+                }
+                clear(self);
+                self.set_field(None);
+                self.set(|c| {
+                    c.search.links.retain(|l| l.word != word);
+                    c.search.links.push(smooth_core::config::Link { word, url });
+                });
+            }
             Field::Calendar => {
                 let url = text.replacen("webcal://", "https://", 1);
                 if url.starts_with("http://") {
@@ -657,7 +706,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Addon(..) | Field::Secret(..) => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -672,6 +721,7 @@ impl App {
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
             }
+            Field::Addon(..) | Field::Secret(..) => self.keep_addon_field(f, t),
             _ => {}
         }
     }

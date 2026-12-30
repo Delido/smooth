@@ -318,6 +318,9 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
 | `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
 | `stash` | the pictures that were copied |
+| `habits.json` | how often something was opened from the search, fading over the weeks |
+| `addons` | the add-ons of the user |
+| `addons-shipped` | those that come with Smooth, written there at the start |
 | `share.json` | the key of this computer, and the computers it has exchanged files with |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |
@@ -331,12 +334,25 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `start`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `start`, `start-tiles`, `start-addon`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
 - `SMOOTH_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
+
+## Add-ons
+
+[ADDONS.md](ADDONS.md) says how to write one. An add-on is a program that gets a question as JSON on its standard input and prints an answer; no code
+of others runs in Smooth itself. It is started only when its word is in the search, 20 seconds at most, and a new question ends the old one. Settings go through
+the standard input because a command line can be read by every other program. Secrets are kept with DPAPI in `config.toml`, never in plain text.
+What an answer may do is a short list: open, copy, run, ask again. It happens only when the user chooses it.
+
+## Alt and the mouse
+
+A hook for the mouse sees every movement, up to a thousand a second, so it is there only while the left Alt key is held; the hook for the keyboard says
+when. It has a thread of its own and only takes notes; the window is moved from messages, one step at a time. A click without a movement is handed on
+to whoever it was meant for. Windows of programs with more rights, and those in full screen, are left alone.
 
 ## Left out on purpose
 

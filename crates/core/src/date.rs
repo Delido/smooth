@@ -122,6 +122,7 @@ pub fn span(secs: i64) -> String {
 pub fn exact(secs: i64) -> String {
     match secs {
         61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
+        3600..86400 if secs % 3600 == 0 => format!("{}h", secs / 3600),
         _ => span(secs),
     }
 }
