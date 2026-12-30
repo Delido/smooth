@@ -267,6 +267,10 @@ pub struct Bar {
     pub disk: DiskShows,
     /// Disk, processor, memory and network with nothing but their numbers.
     pub small_meters: bool,
+    /// All of them in one island.
+    pub joined_meters: bool,
+    /// The pill is only there while it has something to say.
+    pub quiet_pill: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -277,6 +281,22 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// The readings, if they share an island.
+    pub fn joined(&self) -> Option<Vec<Island>> {
+        Some(self.order.iter().copied().filter(|i| i.measures()).collect::<Vec<_>>()).filter(|v| self.joined_meters && v.len() > 1)
+    }
+    /// The order as it is seen: readings that share an island are where the first of them is, under its name.
+    pub fn shown(&self) -> Vec<Island> {
+        let first = self.joined().map(|v| v[0]);
+        self.order.iter().copied().filter(|i| first.is_none_or(|f| !i.measures() || *i == f)).collect()
+    }
+    /// Put an island before another one, or at the end. Those that share it come along.
+    pub fn put(&mut self, i: Island, before: Option<Island>) {
+        let all = self.joined().filter(|v| v.contains(&i)).unwrap_or_else(|| vec![i]);
+        self.order.retain(|o| !all.contains(o));
+        let at = before.and_then(|b| self.order.iter().position(|o| *o == b)).unwrap_or(self.order.len());
+        self.order.splice(at..at, all);
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -440,6 +460,8 @@ impl Default for Bar {
             labels: true,
             disk: DiskShows::Free,
             small_meters: false,
+            joined_meters: true,
+            quiet_pill: true,
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
@@ -595,6 +617,26 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn readings_share_an_island() {
+        use Island::*;
+        let mut b = Bar { order: vec![Disk, Status, Cpu, Pill, Apps, Memory], ..Bar::default() };
+        assert_eq!(b.shown(), [Disk, Status, Pill, Apps]);
+        // They move together, and others move around them.
+        b.put(Disk, Some(Apps));
+        assert_eq!(b.order, [Status, Pill, Disk, Cpu, Memory, Apps]);
+        b.put(Status, Some(Apps));
+        assert_eq!(b.shown(), [Pill, Disk, Status, Apps]);
+        b.put(Disk, None);
+        assert_eq!(b.shown(), [Pill, Status, Apps, Disk]);
+        b.joined_meters = false;
+        assert_eq!(b.shown(), b.order);
+        b.put(Cpu, Some(Pill));
+        assert_eq!(b.order, [Cpu, Pill, Status, Apps, Disk, Memory]);
+        // One alone is an island like any other.
+        let b = Bar { order: vec![Cpu, Pill], ..Bar::default() };
+        assert_eq!((b.joined(), b.shown()), (None, vec![Cpu, Pill]));
+    }
     #[test]
     fn pages_and_addons_are_kept() {
         let mut c = Config::default();

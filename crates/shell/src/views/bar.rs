@@ -73,14 +73,18 @@ pub fn draw(ui: &mut Ui, i: Island) {
         let a = ui.p.area();
         let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
-        s.detail = detail(st, i);
+        let all = st.cfg.bar.joined().filter(|_| i.measures());
+        s.detail = match &all {
+            Some(all) => all.iter().map(|i| format!("{} {}", super::settings::island_name(*i), detail(st, *i))).collect::<Vec<_>>().join(" · "),
+            None => detail(st, i),
+        };
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
             Island::Programs | Island::Share => Some(s.detail.clone()),
-            _ if i.measures() && st.cfg.bar.small_meters => Some(s.detail.clone()),
+            _ if i.measures() && (all.is_some() || st.cfg.bar.small_meters) => Some(s.detail.clone()),
             _ => None,
         };
     }
@@ -121,6 +125,9 @@ fn detail(st: &State, i: Island) -> String {
 
 /// Islands that are one big button: what they are called and what they open.
 fn whole(st: &State, i: Island) -> Option<(String, Act)> {
+    if i.measures() && st.cfg.bar.joined().is_some() {
+        return Some((tr("Readings").into(), Act::Toggle(What::Readings)));
+    }
     let w = |s: &'static str| Some((tr(s).to_string(), Act::Toggle(What::Widget(i))));
     match i {
         Island::Pill => Some(match st.pill() {
@@ -211,12 +218,13 @@ fn count(f: &mut Flow, words: &str) {
         ui.center(words, r, 11.5, 600, c.on_accent);
     });
 }
+pub fn load_ring(ui: &mut Ui, r: Rect, v: f32, glyph: char) {
+    let c = ui.c;
+    ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
+    ui.p.icon(glyph, r, 10.0, c.dim);
+}
 fn gauge(f: &mut Flow, v: f32, glyph: char) {
-    let c = f.c;
-    f.add(24.0, |ui, r| {
-        ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
-        ui.p.icon(glyph, r, 10.0, c.dim);
-    });
+    f.add(24.0, |ui, r| load_ring(ui, r, v, glyph));
 }
 
 pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
@@ -290,6 +298,32 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 }
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
+    let Some(all) = st.cfg.bar.joined().filter(|_| i.measures()) else { return one(f, st, ctx, i) };
+    // Only how full everything is; the numbers are a click away.
+    f.gap((f.h - 24.0) / 2.0);
+    let rings = all.iter().filter_map(|i| load(st, *i));
+    for (n, (v, glyph)) in rings.enumerate() {
+        f.gap(if n > 0 { 5.0 } else { 0.0 });
+        gauge(f, v, glyph);
+    }
+    f.gap((f.h - 24.0) / 2.0);
+}
+/// How busy or full it is, 0–1. The network has no end that could be reached.
+pub fn load(st: &State, i: Island) -> Option<(f32, char)> {
+    let s = &st.stats;
+    Some(match i {
+        Island::Memory => (if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 }, g::MEMORY),
+        Island::Cpu => (s.cpu, g::CPU),
+        Island::Gpu => (s.gpu.unwrap_or_default().load, g::SCREEN),
+        Island::Disk => {
+            let d = s.disks.first().cloned().unwrap_or_default();
+            let full = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
+            (if st.cfg.bar.disk == DiskShows::Free { full } else { d.busy }, g::DISK)
+        }
+        _ => return None,
+    })
+}
+fn one(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {

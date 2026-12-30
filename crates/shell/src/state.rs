@@ -43,6 +43,8 @@ pub enum What {
     Switcher,
     Quick(Quick),
     Widget(Island),
+    /// All that is measured, when it shares an island.
+    Readings,
     Weather,
     /// The windows of one app.
     Windows(String),
@@ -671,6 +673,8 @@ pub struct State {
 
     // The interface itself.
     pub tab: Tab,
+    /// The same behind the clock.
+    pub day_tab: Tab,
     pub day: Date,
     pub month: bool,
     pub drafts: BTreeMap<Field, TextBox>,
@@ -765,6 +769,7 @@ impl State {
             awake: None,
             timer: None,
             tab: Tab::Stash,
+            day_tab: Tab::Notes,
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
@@ -869,6 +874,10 @@ impl State {
         } else {
             own
         }
+    }
+    /// The pill has nothing to say, and is not wanted for that.
+    pub fn pill_rests(&self) -> bool {
+        self.cfg.bar.quiet_pill && self.pill() == Pill::Idle
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();

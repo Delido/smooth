@@ -9,7 +9,6 @@ use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
 const W: f32 = 456.0;
-const DAY_W: f32 = 400.0;
 const PAD: f32 = 18.0;
 const LIST: f32 = 186.0;
 
@@ -57,52 +56,98 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     (W, y.min(ctx.h - 24.0))
 }
 
-/// The height of the notifications behind the clock, and what is below them.
-fn day_parts(st: &State, room: f32) -> (f32, f32) {
-    let below = 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0;
-    let row = row_height(Tab::Notes);
-    let list = match st.notes.len() {
-        _ if !st.cfg.home.notifications => 0.0,
-        0 if st.notes_denied => 150.0,
-        0 => 104.0,
-        // A little of the next one shows that there is more.
-        n => (n.min(5) as f32 * row + if n > 5 { row / 2.0 } else { 0.0 }).min(room - below).max(row * 1.5),
-    };
-    (list, below)
+/// Behind the clock what has happened comes first.
+fn day_tabs(st: &State) -> Vec<Tab> {
+    let mut t = tabs(st);
+    t.sort_by_key(|t| *t != Tab::Notes);
+    t
 }
-const DAY_HEAD: f32 = 34.0;
-const DAY_GAP: f32 = 14.0;
+fn day_tab(st: &State) -> Option<Tab> {
+    let t = day_tabs(st);
+    t.iter().copied().find(|x| *x == st.day_tab).or(t.first().copied())
+}
+fn calendar_height(st: &State) -> f32 {
+    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0
+}
+/// Tabs, the space below them, what can be done with a list, and the line above the calendar.
+const DAY_AROUND: f32 = 36.0 + 10.0 + 6.0 + 32.0 + 17.0;
 pub fn day_size(st: &State, ctx: Ctx) -> (f32, f32) {
     let most = ctx.h - 24.0;
-    let around = PAD * 2.0 - 4.0 + if st.cfg.home.notifications { DAY_HEAD + 4.0 + DAY_GAP } else { 0.0 };
-    let (list, below) = day_parts(st, most - around);
-    (DAY_W, (around + list + below).min(most))
+    let mut y = PAD * 2.0 - 4.0;
+    if st.cfg.home.calendar {
+        y += calendar_height(st);
+    }
+    if day_tab(st).is_some() {
+        // The same for every tab, or they would move away from under the pointer.
+        y += DAY_AROUND + (row_height(Tab::Notes) * 4.0).min(most - y - DAY_AROUND).max(row_height(Tab::Notes) * 1.5);
+    }
+    (W, y.min(most).max(120.0))
 }
 /// What the clock opens.
 pub fn day(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    if st.cfg.home.notifications {
-        let mut head = a.cut_top(DAY_HEAD);
-        if !st.notes.is_empty() {
-            let label = tr("Clear everything");
-            let w = ui.p.measure(label, 12.5, 600) + 26.0;
-            ui.button(head.cut_right(w).center(w, 28.0), None, label, Kind::Quiet, Act::NotesClear);
-        }
-        ui.text(tr("Notifications"), head, 17.0, 600, c.text);
-        a.cut_top(4.0);
-        // As much as the calendar leaves.
-        let list = a.cut_top(a.h - day_parts(st, 0.0).1 - DAY_GAP + 4.0);
-        if st.notes.is_empty() {
-            no_notes(ui, list);
+    if let Some(on) = day_tab(st) {
+        segments(ui, a.cut_top(36.0), day_tabs(st), on);
+        a.cut_top(10.0);
+        let below = if st.cfg.home.calendar { calendar_height(st) + 17.0 - 4.0 } else { 0.0 };
+        let mut list = a.cut_top(a.h - below);
+        let foot = list.cut_bottom(32.0);
+        list.cut_bottom(6.0);
+        let full = rows(st, on) > 0;
+        if full {
+            ui.out.body = Some((list, rows(st, on) as f32 * row_height(on)));
         } else {
-            ui.out.body = Some((list, st.notes.len() as f32 * row_height(Tab::Notes)));
+            nothing(ui, on, list);
         }
-        a.cut_top(DAY_GAP / 2.0);
-        ui.p.fill(rect(a.x, a.y - 0.5, a.w, 1.0), 0.0, c.line);
-        a.cut_top(DAY_GAP / 2.0);
+        match on {
+            Tab::Todo => ui.field(foot, Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0),
+            _ if !full => {}
+            Tab::Notes => drop(ui.button(foot.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear)),
+            Tab::Stash => stash_buttons(ui, foot),
+        }
+        if st.cfg.home.calendar {
+            a.cut_top(8.0);
+            ui.p.fill(rect(a.x, a.y, a.w, 1.0), 0.0, c.line);
+            a.cut_top(9.0);
+        }
     }
-    calendar(ui, a);
+    if st.cfg.home.calendar {
+        calendar(ui, a);
+    }
+}
+pub fn day_body(ui: &mut Ui) {
+    if let Some(t) = day_tab(ui.st) {
+        entries(ui, t, false);
+    }
+}
+fn segments(ui: &mut Ui, r: Rect, all: Vec<Tab>, on: Tab) {
+    let st = ui.st;
+    let items: Vec<_> = all
+        .into_iter()
+        .map(|t| {
+            let (name, n) = match t {
+                Tab::Stash => (tr("Stash"), 0),
+                Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
+                Tab::Notes => (tr("Notifications"), st.unread()),
+            };
+            (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
+        })
+        .collect();
+    ui.segments(r, &items);
+}
+fn stash_buttons(ui: &mut Ui, r: Rect) {
+    let [more, clear] = r.center(r.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
+    ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
+    ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
+}
+/// What an empty list says.
+fn nothing(ui: &mut Ui, t: Tab, list: Rect) {
+    match t {
+        Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
+        Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
+        Tab::Notes => no_notes(ui, list),
+    }
 }
 fn no_notes(ui: &mut Ui, list: Rect) {
     if !ui.st.notes_denied {
@@ -144,18 +189,7 @@ pub fn draw(ui: &mut Ui) {
         a.cut_top(10.0);
     }
     if let Some(on) = tab(st) {
-        let items: Vec<_> = tabs(st)
-            .into_iter()
-            .map(|t| {
-                let (name, n) = match t {
-                    Tab::Stash => (tr("Stash"), 0),
-                    Tab::Todo => (tr("To do"), st.todos.iter().filter(|t| !t.done).count()),
-                    Tab::Notes => (tr("Notifications"), st.unread()),
-                };
-                (if n > 0 { format!("{name}  {n}") } else { name.to_string() }, t == on, Act::Tab(t))
-            })
-            .collect();
-        ui.segments(a.cut_top(36.0), &items);
+        segments(ui, a.cut_top(36.0), tabs(st), on);
         a.cut_top(10.0);
         let mut list = a.cut_top(LIST);
         a.cut_top(10.0);
@@ -165,11 +199,7 @@ pub fn draw(ui: &mut Ui) {
         }
         let rows = rows(st, on);
         if rows == 0 {
-            match on {
-                Tab::Stash => ui.empty(list, g::STASH, tr("Nothing here yet"), tr("What you copy waits here for you")),
-                Tab::Todo => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
-                Tab::Notes => no_notes(ui, list),
-            }
+            nothing(ui, on, list);
         } else {
             let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
             ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
@@ -331,8 +361,13 @@ pub fn ago(st: &State, utc: i64) -> String {
 }
 
 pub fn body(ui: &mut Ui) {
+    if let Some(t) = tab(ui.st) {
+        entries(ui, t, true);
+    }
+}
+/// `ends`: what can be done with all of them comes last.
+fn entries(ui: &mut Ui, t: Tab, ends: bool) {
     let (st, c) = (ui.st, ui.c);
-    let Some(t) = tab(st) else { return };
     let mut a = ui.p.area();
     let h = row_height(t);
     match t {
@@ -361,9 +396,9 @@ pub fn body(ui: &mut Ui) {
                     ui.text(&sub, rect(r.x, r.y + 24.0, r.w, 16.0), 11.5, 400, c.dim);
                 }
             }
-            let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
-            ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::Open(What::Clips));
-            ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
+            if ends {
+                stash_buttons(ui, a);
+            }
         }
         Tab::Todo => {
             for (i, t) in st.todos.iter().enumerate() {
@@ -387,13 +422,15 @@ pub fn body(ui: &mut Ui) {
         Tab::Notes => {
             notes(ui);
             a.cut_top(st.notes.len() as f32 * h);
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            if ends {
+                ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            }
         }
     }
 }
 
 /// The notifications, one below the other.
-pub fn notes(ui: &mut Ui) {
+fn notes(ui: &mut Ui) {
     let (st, c, h) = (ui.st, ui.c, row_height(Tab::Notes));
     let mut a = ui.p.area();
     for n in &st.notes {
@@ -494,23 +531,26 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
 mod tests {
     use super::*;
     #[test]
-    fn the_clock_makes_room_for_notifications() {
+    fn the_clock_keeps_its_size() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
+        let ctx = |h| Ctx { apps: 0, monitor: 0, w: 1920.0, h };
+        let size = day_size(&st, ctx(1080.0));
+        assert_eq!(day_tab(&st), Some(Tab::Notes));
+        for t in [Tab::Stash, Tab::Todo] {
+            st.day_tab = t;
+            assert_eq!((day_tab(&st), day_size(&st, ctx(1080.0))), (Some(t), size), "no tab moves away from under the pointer");
+        }
         let note = |id| smooth_platform::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: id as i64, face: None, link: None };
-        let high = |st: &State, room: f32| day_parts(st, room).0;
-        let empty = high(&st, 2000.0);
-        st.notes = (1..=2).map(note).collect();
-        assert_eq!(high(&st, 2000.0), 124.0);
         st.notes = (1..=20).map(note).collect();
-        let many = high(&st, 2000.0);
-        assert!(empty < many && many < 6.0 * 62.0, "it does not grow for ever");
-        assert!(high(&st, 100.0) >= 62.0, "on a small screen one is left");
-        // Without them there is only the calendar.
-        assert_eq!(st.unseen(), 20);
+        assert_eq!((day_size(&st, ctx(1080.0)), st.unseen()), (size, 20));
         st.notes_seen = 18;
         assert_eq!(st.unseen(), 2);
-        st.cfg.home.notifications = false;
-        assert_eq!(high(&st, 2000.0), 0.0);
+        assert!(day_size(&st, ctx(500.0)).1 <= 476.0);
+        // Without the lists there is only the calendar.
+        (st.cfg.home.notifications, st.cfg.home.stash) = (false, false);
+        assert_eq!(day_tab(&st), Some(Tab::Todo));
+        st.cfg.home.todo = false;
+        assert!(day_tab(&st).is_none() && day_size(&st, ctx(1080.0)).1 < size.1);
     }
 }

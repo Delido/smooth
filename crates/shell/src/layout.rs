@@ -16,11 +16,13 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
+    let order = &st.cfg.bar.shown();
     let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    // Panels grow out of the pill, so it comes for them.
+    items.retain(|i| i.kind != Island::Pill || !st.pill_rests() || grown.is_some_and(|g| g.0 == Island::Pill));
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -113,7 +115,10 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        let mut st = State::new(Default::default(), look);
+        // The largest bar there can be.
+        (st.cfg.bar.quiet_pill, st.cfg.bar.joined_meters) = (false, false);
+        (Ctx { apps: 0, monitor: 0, w, h }, st)
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -146,10 +151,29 @@ mod tests {
     }
 
     #[test]
+    fn the_pill_comes_when_it_is_needed() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        let has = |v: &[(Island, Rect)], i: Island| v.iter().any(|x| x.0 == i);
+        assert!(has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
+        st.cfg.bar.quiet_pill = true;
+        assert!(!has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
+        assert!(has(&islands(&st, &sh, &mut ctx, Some((Island::Pill, (760.0, 520.0)))), Island::Pill));
+        assert!(!has(&islands(&st, &sh, &mut ctx, Some((Island::Status, (456.0, 520.0)))), Island::Pill));
+        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+        assert!(has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
+        // Readings in one island are not wider than apart.
+        st.volume_until = None;
+        let apart: f32 = islands(&st, &sh, &mut ctx, None).iter().filter(|i| i.0.measures()).map(|i| i.1.w).sum();
+        st.cfg.bar.joined_meters = true;
+        let one: Vec<_> = islands(&st, &sh, &mut ctx, None).into_iter().filter(|i| i.0.measures()).collect();
+        assert!(one.len() == 1 && one[0].1.w < apart / 2.0, "{one:?} {apart}");
+    }
+    #[test]
     fn neighbours_make_room_for_an_open_panel() {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0), (1080.0, 1920.0)] {
-            for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
+            for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0))), Some((Island::Apps, (760.0, 520.0)))] {
                 let (mut ctx, st) = screen(w, h);
                 let v = islands(&st, &sh, &mut ctx, grown);
                 assert!(v.iter().any(|i| i.0 == Island::Pill));

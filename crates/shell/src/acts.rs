@@ -198,7 +198,11 @@ impl App {
 
             Act::Tab(t) => {
                 self.set_field(None);
-                self.st.tab = t;
+                if self.panel() == Some(&What::Day) {
+                    self.st.day_tab = t;
+                } else {
+                    self.st.tab = t;
+                }
                 if t == Tab::Notes {
                     self.saw_notes();
                 }

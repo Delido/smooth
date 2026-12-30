@@ -99,8 +99,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Todo;
             What::Home
         }
-        "day" | "day-many" | "day-none" => {
+        "day" | "day-many" | "day-none" | "day-stash" | "day-todo" => {
             match name {
+                "day-stash" => st.day_tab = Tab::Stash,
+                "day-todo" => st.day_tab = Tab::Todo,
                 "day-many" => st.notes = st.notes.iter().cycle().take(8).cloned().collect(),
                 "day-none" => st.notes.clear(),
                 _ => {}
@@ -348,10 +350,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.cfg.general.date, st.cfg.general.year) = (smooth_core::config::DateShows::Words, true);
             return Some(vec![]);
         }
-        "bar-meters" | "bar-meters-small" => {
+        "bar-meters" | "bar-meters-small" | "bar-meters-apart" | "readings" => {
             st.cfg.bar.order = vec![Island::Disk, Island::Cpu, Island::Gpu, Island::Memory, Island::Network, Island::Pill, Island::Apps];
             st.cfg.bar.small_meters = name == "bar-meters-small";
-            return Some(vec![]);
+            st.cfg.bar.joined_meters = name != "bar-meters-apart" && name != "bar-meters-small";
+            return Some(if name == "readings" { vec![What::Readings] } else { vec![] });
         }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),

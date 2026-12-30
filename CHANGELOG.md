@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.14.0
+
+### Changed
+
+- The panel behind the clock also has what you copied and your to-dos, next to your notifications. Files can be dropped on the clock to keep them.
+- The pill in the middle is only there while it has something to say: music, a timer, a notification, a code or the volume. If you want to see it all the
+  time, change that under Settings → Home panel.
+- Start opens out of the island with its button, not out of the pill in the middle.
+- Processor, graphics card, memory and disk are small rings in one island. A click on it shows all the numbers, with the network, and from there it goes on
+  to each of them. Settings → Bar has them apart again.
+
 ## 0.13.1
 
 ### Changed

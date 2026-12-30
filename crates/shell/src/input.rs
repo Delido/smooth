@@ -226,7 +226,7 @@ impl App {
         let win = self.screens[n].input;
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).filter(|(s, _)| self.shown.menu.is_none() || *s == Slot::Menu).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
-        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _))) && self.screens[n].surface(Slot::Bar(Island::Apps)).is_some_and(|s| s.what == What::Island(Island::Apps));
         if hit == self.hover {
             if let (true, Some((x, _))) = (over_apps, at) {
                 self.screens[n].lens_to(x);
@@ -251,7 +251,7 @@ impl App {
             if let (Slot::Bar(i), true) = (slot, was.is_none_or(|w| (w.0, w.1) != (win, slot))) {
                 self.screens[n].lift(&self.st, i, true, self.motion);
             }
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
+            if over_apps {
                 self.screens[n].magnify(at.map(|a| a.0), self.motion);
             }
         }
@@ -594,12 +594,10 @@ impl App {
         self.dirty |= topic::VIEW;
         // The first island to the right of the pointer comes after it.
         let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
-        let mut order = self.st.cfg.bar.order.clone();
-        order.retain(|o| *o != i);
-        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
-        order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
+        let mut bar = self.st.cfg.bar.clone();
+        bar.put(i, next);
+        if bar.order != self.st.cfg.bar.order {
+            self.set(|c| c.bar.order = bar.order);
         }
     }
 
@@ -894,7 +892,7 @@ impl App {
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
+        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.place(Island::Pill)).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
@@ -1260,6 +1258,13 @@ impl App {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
+                    }
+                }
+                let on_clock = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Status), _)));
+                if on_clock && self.shown.panel.is_none() && self.st.cfg.home.stash {
+                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Status)) {
+                        self.open_soft(What::Day, m, r);
+                        self.st.day_tab = Tab::Stash;
                     }
                 }
                 let on_share = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Share), _)));

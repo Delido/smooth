@@ -20,6 +20,10 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
         What::Weather => (400.0, 376.0),
+        What::Readings => {
+            let rows: usize = readings(st).map(|i| if i == Island::Disk { st.stats.disks.len().clamp(1, 6) } else { 1 }).sum();
+            (340.0, (PAD * 2.0 + 30.0 + rows as f32 * READING - 4.0).min(max))
+        }
         What::Windows(id) => {
             let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
@@ -45,6 +49,70 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     }
 }
 
+const READING: f32 = 58.0;
+/// The name, what is said below it, the number, the same from 0 to 1, and how it got there.
+type Reading = (String, String, String, f32, Option<Vec<f32>>);
+fn readings(st: &State) -> impl Iterator<Item = Island> + '_ {
+    st.cfg.bar.order.iter().copied().filter(|i| i.measures())
+}
+/// Everything that is measured, one below the other. Each leads to more of it.
+fn overview(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    title(ui, &mut a, tr("Readings"), "");
+    let s = &st.stats;
+    for i in readings(st) {
+        let name = super::settings::island_name(i).to_string();
+        let (v, glyph) = load(st, i).unwrap_or((0.0, g::NETWORK));
+        let rows: Vec<Reading> = match i {
+            Island::Memory => vec![(name, format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)), percent(v), v, None)],
+            Island::Cpu => vec![(name, String::new(), percent(v), v, Some(st.cpu.iter().copied().collect()))],
+            Island::Gpu => {
+                let card = s.gpu.unwrap_or_default();
+                vec![(name, format!("{} / {}", bytes(card.used), bytes(card.total)), percent(v), v, Some(st.gpu.iter().copied().collect()))]
+            }
+            Island::Disk => {
+                let one = |d: &smooth_platform::stats::Disk| {
+                    let full = 1.0 - d.free as f32 / d.total.max(1) as f32;
+                    let name = if d.label.is_empty() { format!("{} {}:", tr("Disk"), d.letter) } else { format!("{} ({}:)", d.label, d.letter) };
+                    (name, tr("{} free").replace("{}", &bytes(d.free)), percent(full), full, None)
+                };
+                s.disks.iter().take(6).map(one).collect()
+            }
+            _ => vec![(name, format!("↑ {}", speed(s.up)), format!("↓ {}", speed(s.down)), -1.0, None)],
+        };
+        for (name, sub, value, v, course) in rows {
+            let r = a.cut_top(READING).inset(0.0, 2.0);
+            ui.card(r);
+            ui.spot(r, &name, 16.0, Act::Open(What::Widget(i))).detail = format!("{value}, {sub}");
+            let mut q = r.inset(13.0, 0.0);
+            let ring = q.cut_left(26.0);
+            if v < 0.0 {
+                ui.p.icon(glyph, ring, 17.0, c.dim);
+            } else {
+                load_ring(ui, ring.center(24.0, 24.0), v, glyph);
+            }
+            q.cut_left(12.0);
+            let w = ui.p.measure(&value, 15.0, 600) + 4.0;
+            ui.right(&value, q.cut_right(w.max(48.0)), 15.0, 600, c.text);
+            if let Some(mut h) = course {
+                while h.len() < 30 {
+                    h.insert(0, 0.0);
+                }
+                q.cut_right(6.0);
+                let g = q.cut_right(64.0);
+                ui.p.chart(rect(g.x, r.cy() - 11.0, g.w, 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+            }
+            q.cut_right(8.0);
+            if sub.is_empty() {
+                ui.text(&name, q, 13.0, 600, c.text);
+            } else {
+                ui.text(&name, rect(q.x, r.cy() - 18.0, q.w, 18.0), 13.0, 600, c.text);
+                ui.text(&sub, rect(q.x, r.cy() + 1.0, q.w, 16.0), 11.5, 400, c.dim);
+            }
+        }
+    }
+}
+
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
     let mut h = a.cut_top(24.0);
     a.cut_top(6.0);
@@ -58,6 +126,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let mut a = ui.p.area().inset(PAD, PAD);
     let i = match w {
         What::Weather => return weather(ui, a),
+        What::Readings => return overview(ui, a),
         What::Windows(id) => return app_windows(ui, id),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {

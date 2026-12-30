@@ -319,8 +319,11 @@ fn rows(l: &mut List, p: Page) {
                 let sub = if i == Island::Share { tr("Windows asks once whether Smooth may use the network") } else { "" };
                 l.switch(island_name(i), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            if cfg.bar.order.iter().any(|i| i.measures()) {
+            if cfg.bar.order.iter().any(|i| i.measures()) && cfg.bar.joined().is_none() {
                 l.toggle(tr("Compact readings"), tr("Only the numbers, without words and curves"), cfg.bar.small_meters, |c| c.bar.small_meters ^= true);
+            }
+            if cfg.bar.order.iter().filter(|i| i.measures()).count() > 1 {
+                l.toggle(tr("One island for all readings"), tr("Small rings; a click shows the details"), cfg.bar.joined_meters, |c| c.bar.joined_meters ^= true);
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
@@ -343,7 +346,10 @@ fn rows(l: &mut List, p: Page) {
             }
         }
         Page::Home => {
+            l.section(tr("Pill"));
+            l.toggle(tr("Only while it has something to say"), tr("Music, a timer, notifications, codes, the volume"), cfg.bar.quiet_pill, |c| c.bar.quiet_pill ^= true);
             l.section(tr("What the pill opens"));
+            l.note(tr("The clock opens notifications, the stash, to-dos and the calendar too, if they are switched on here."));
             l.toggle(tr("Music"), "", cfg.home.media, |c| c.home.media ^= true);
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);

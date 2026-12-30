@@ -1747,9 +1747,9 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
+            What::Readings => self.st.cfg.bar.joined().map_or(Island::Cpu, |v| v[0]),
             What::Day | What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
-            What::Windows(_) => Island::Apps,
+            What::Start | What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
             What::Share => Island::Share,
             _ => Island::Pill,
@@ -1757,11 +1757,11 @@ impl App {
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+                return s.place(island);
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let bar = [island, Island::Pill, Island::Apps].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -1772,6 +1772,12 @@ impl App {
         }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
+        if what == What::Start {
+            // The icons make way for it, and so does the glass above them.
+            for s in &self.screens {
+                s.magnify(None, self.motion);
+            }
+        }
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
         self.shown.tip = None;
@@ -1830,6 +1836,7 @@ impl App {
             What::Programs => self.open_programs(),
             What::Share => self.open_share(),
             What::Home | What::Day => {
+                self.st.day_tab = Tab::Notes;
                 if *w == What::Day || self.st.tab == Tab::Notes {
                     self.saw_notes();
                 }
