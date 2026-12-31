@@ -58,9 +58,9 @@ pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         // Where its button is.
         What::Start => Some(Island::Apps),
-        What::Home | What::Code | What::Shot | What::Update => Some(Island::Pill),
+        What::Home | What::Code | What::Shot => Some(Island::Pill),
         // The clock has all that is there to look back at. The pill is mostly away.
-        What::Day | What::Clips | What::Quick(_) => Some(Island::Status),
+        What::Day | What::Clips | What::Update | What::Quick(_) => Some(Island::Status),
         _ => None,
     }
 }
@@ -72,8 +72,8 @@ pub fn in_the_middle(w: &What) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Here,
-    /// Only the pill, because it has something to say.
-    Pill,
+    /// Only this island, because it has something to say.
+    Only(Island),
     /// Nothing of it, but there is a panel in the middle of the screen.
     Panel,
     /// Nothing at all, and the window is gone too.
@@ -90,13 +90,14 @@ pub struct Scene {
     /// Something belonging to the bar is open.
     pub used: bool,
     pub middle: bool,
-    pub news: bool,
+    /// The island that has something to say.
+    pub news: Option<Island>,
 }
 impl Side {
     pub fn of(s: Scene) -> Side {
         match s {
             _ if !s.away || s.revealed || s.used => Side::Here,
-            _ if s.news => Side::Pill,
+            Scene { news: Some(i), .. } => Side::Only(i),
             _ if s.middle => Side::Panel,
             _ => Side::Gone,
         }
@@ -104,7 +105,7 @@ impl Side {
     pub fn shows(self, i: Island) -> bool {
         match self {
             Side::Here => true,
-            Side::Pill => i == Island::Pill,
+            Side::Only(x) => i == x,
             Side::Panel | Side::Gone => false,
         }
     }
@@ -172,7 +173,7 @@ pub struct Overlay {
     region: Vec<(i32, i32, i32, i32, i32)>,
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
-    alone: bool,
+    alone: Option<Island>,
     /// What was out of sight goes to its new place unseen.
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
@@ -235,7 +236,7 @@ impl Overlay {
             held: None,
             region: vec![],
             side: Side::Here,
-            alone: false,
+            alone: None,
             unseen: false,
             kept_off: false,
             hide_at: None,
@@ -336,7 +337,8 @@ impl Overlay {
                 });
             }
         }
-        if self.alone {
+        // The clock stays where it always is.
+        if self.alone == Some(Island::Pill) {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
             }
@@ -733,14 +735,14 @@ impl Overlay {
         let x = from.unwrap_or(self.ctx.w / 2.0);
         let dy = if st.cfg.bar.edge == Edge::Bottom { 76.0 } else { -76.0 } * self.scale;
         // The pill alone comes out from below itself.
-        let far = |r: Rect| if self.alone { 0.0 } else { (r.x - x).max(x - r.right()).max(0.0) };
+        let far = |r: Rect| if self.alone.is_some() { 0.0 } else { (r.x - x).max(x - r.right()).max(0.0) };
         let list: Vec<_> = self.bar.iter().filter_map(|(i, s)| Some((*i, s, &self.carriers.iter().find(|c| c.0 == *i)?.1, which(*i)?))).collect();
         let (first, last) = list.iter().map(|l| far(l.1.rect)).fold((f32::MAX, 0.0f32), |a, f| (a.0.min(f), a.1.max(f)));
         let mut longest = Duration::ZERO;
         for (i, s, c, on) in list {
             let f = far(s.rect);
             // Gathered under the pointer, from where they spread out.
-            let pull = if self.alone { 0.0 } else { ((x - s.rect.cx()) * 0.24).clamp(-150.0, 150.0) * self.scale };
+            let pull = if self.alone.is_some() { 0.0 } else { ((x - s.rect.cx()) * 0.24).clamp(-150.0, 150.0) * self.scale };
             let _ = if on {
                 let after = motion.wave(f - first);
                 if i == Island::Apps {
@@ -765,11 +767,14 @@ impl Overlay {
         if was == side {
             return;
         }
-        if side.shows(Island::Pill) {
-            let alone = side == Side::Pill;
-            self.unseen |= !was.shows(Island::Pill) && self.alone != alone;
-            self.alone = alone;
-        }
+        let alone = match side {
+            Side::Here => None,
+            Side::Only(i) => Some(i),
+            Side::Panel | Side::Gone => self.alone,
+        };
+        let middle = |a| a == Some(Island::Pill);
+        self.unseen |= side.shows(Island::Pill) && !was.shows(Island::Pill) && middle(self.alone) != middle(alone);
+        self.alone = alone;
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
@@ -1001,10 +1006,10 @@ mod tests {
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
-            for what in [What::Home, What::Code, What::Shot, What::Update] {
+            for what in [What::Home, What::Code, What::Shot] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }
-            for what in [What::Day, What::Clips, What::Quick(Quick::Main)] {
+            for what in [What::Day, What::Clips, What::Update, What::Quick(Quick::Main)] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Status));
             }
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
@@ -1013,12 +1018,12 @@ mod tests {
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {
         let away = Scene { away: true, ..Default::default() };
-        assert_eq!(Side::of(Scene { news: true, middle: true, ..Default::default() }), Side::Here);
+        assert_eq!(Side::of(Scene { news: Some(Island::Pill), middle: true, ..Default::default() }), Side::Here);
         assert_eq!(Side::of(away), Side::Gone);
         assert_eq!(Side::of(Scene { revealed: true, ..away }), Side::Here);
-        assert_eq!(Side::of(Scene { used: true, news: true, ..away }), Side::Here);
-        assert_eq!(Side::of(Scene { news: true, middle: true, ..away }), Side::Pill);
+        assert_eq!(Side::of(Scene { used: true, news: Some(Island::Pill), ..away }), Side::Here);
+        assert_eq!(Side::of(Scene { news: Some(Island::Status), middle: true, ..away }), Side::Only(Island::Status));
         assert_eq!(Side::of(Scene { middle: true, ..away }), Side::Panel);
-        assert!(Side::Pill.shows(Island::Pill) && !Side::Pill.shows(Island::Apps));
+        assert!(Side::Only(Island::Pill).shows(Island::Pill) && !Side::Only(Island::Pill).shows(Island::Apps));
     }
 }

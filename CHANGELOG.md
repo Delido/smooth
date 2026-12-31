@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.16.1
+
+### Changed
+
+- New notifications, login codes and the volume appear next to the clock, in its island, and no longer in one of their own in the middle. That one only comes for
+  what stays a while: music, a timer, an appointment, a screenshot. If you have the pill there all the time (Settings → Home panel), it keeps saying them.
+
 ## 0.16.0
 
 ### New

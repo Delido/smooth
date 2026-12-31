@@ -1663,21 +1663,24 @@ impl App {
             let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
-            // Nor does the pill, while it is pointed at.
-            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            // Nor does what came out alone, while it is pointed at.
+            let pointed = match (s.side, self.hover) {
+                (Side::Only(i), Some((w, Slot::Bar(x), _))) if w == s.input && x == i => Some(i),
+                _ => None,
+            };
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed || shot || self.news(full),
+                news: pointed.or(shot.then_some(Island::Pill)).or_else(|| self.news(full).then(|| self.st.speaker())),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
                 self.screens[n].step_aside(&self.st, self.motion, side, from);
                 self.dirty |= topic::CLOCK;
             }
-            if pointed {
+            if pointed.is_some() {
                 self.after(Tick::Look, 400);
             }
         }
@@ -1780,7 +1783,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Readings => self.st.cfg.bar.joined().map_or(Island::Cpu, |v| v[0]),
-            What::Day | What::Clips | What::Weather | What::Quick(_) => Island::Status,
+            What::Day | What::Clips | What::Update | What::Weather | What::Quick(_) => Island::Status,
             What::Start | What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
             What::Share => Island::Share,
@@ -1795,7 +1798,7 @@ impl App {
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
             let bar = [island, Island::Pill, Island::Apps].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;
             // The clock is what opens the other things behind it.
-            let target = if what == What::Clips { &What::Day } else { target };
+            let target = if matches!(what, What::Clips | What::Update) { &What::Day } else { target };
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });

@@ -414,7 +414,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
             Some(("widget", i)) => What::Widget(island(i)?),
+            Some(("clock", mode)) => {
+                let soon = Instant::now() + Duration::from_secs(60);
+                match mode {
+                    "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
+                    "volume" => st.volume_until = Some(soon),
+                    "code" => {}
+                    _ => return None,
+                }
+                What::Island(Island::Status)
+            }
             Some(("pill", mode)) => {
+                st.cfg.bar.quiet_pill = false;
                 if mode != "music" {
                     st.track = None;
                 }

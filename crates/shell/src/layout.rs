@@ -69,8 +69,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
         let h = match grown {
             Some((i, s)) if i == p.kind => s.1,
-            _ if p.kind == Island::Pill => bar::pill_height(st),
-            _ => bar::H,
+            _ => bar::height(st, p.kind),
         };
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
@@ -81,7 +80,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
-    let inset = MARGIN + bar::pill_height(st) + gap;
+    let inset = MARGIN + bar::height(st, Island::Pill).max(bar::height(st, Island::Status)) + gap;
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));
     let x = (from.cx() - w / 2.0).clamp(MARGIN, (ctx.w - w - MARGIN).max(MARGIN));
@@ -160,8 +159,30 @@ mod tests {
         assert!(!has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
         assert!(has(&islands(&st, &sh, &mut ctx, Some((Island::Pill, (760.0, 520.0)))), Island::Pill));
         assert!(!has(&islands(&st, &sh, &mut ctx, Some((Island::Status, (456.0, 520.0)))), Island::Pill));
-        st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+        let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let clock = |v: &[(Island, Rect)]| v.iter().find(|x| x.0 == Island::Status).unwrap().1;
+        let rest = clock(&islands(&st, &sh, &mut ctx, None));
+        // What is brief is said next to the clock, and by a pill that is there anyway.
+        st.volume_until = Some(soon);
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert!(!has(&v, Island::Pill) && clock(&v).w > rest.w && clock(&v).h == rest.h);
+        st.volume_until = None;
+        st.toast = Some(crate::state::Toast {
+            note: smooth_platform::notify::Note { id: 1, app: "A".into(), aumid: String::new(), title: "T".into(), body: "B".into(), at: 0, face: None, link: None },
+            until: soon,
+            to: crate::state::To::Sender,
+        });
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert!(!has(&v, Island::Pill) && clock(&v).h > rest.h && clock(&v).bottom() == rest.bottom());
+        assert_eq!(st.speaker(), Island::Status);
+        st.cfg.bar.quiet_pill = false;
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert!(has(&v, Island::Pill) && clock(&v).h == rest.h && st.speaker() == Island::Pill);
+        (st.cfg.bar.quiet_pill, st.toast) = (true, None);
+        // Music stays for longer, and has the pill.
+        st.timer = Some(crate::state::Timer { total: 60, ends: soon, paused: None, focus: false });
         assert!(has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
+        st.timer = None;
         // Readings in one island are not wider than apart.
         st.volume_until = None;
         let apart: f32 = islands(&st, &sh, &mut ctx, None).iter().filter(|i| i.0.measures()).map(|i| i.1.w).sum();

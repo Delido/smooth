@@ -84,7 +84,7 @@ pub fn topics(w: &What) -> u32 {
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
-        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | NOTES,
+        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | NOTES | PILL | ICONS,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Programs) => PROGRAMS,
@@ -157,6 +157,10 @@ pub fn key(st: &State, w: &What) -> Key {
             },
             String::new(),
         ),
+        What::Island(I::Status) => match st.at_clock() {
+            Some(Pill::Toast) => (st.toast.as_ref().map_or(String::new(), |t| format!("Status{}{}", t.note.id, t.note.title)), String::new()),
+            p => (format!("Status{p:?}"), String::new()),
+        },
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Home => ("home".into(), format!("{:?}", st.tab)),
         What::Day => ("day".into(), format!("{:?}", st.day_tab)),
