@@ -3,6 +3,19 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.17.0
+
+### Changed
+
+- There is no pill in the middle any more. Music, a timer, the next appointment, agents, screenshots, notifications, login codes and the volume all appear
+  next to the clock, in its island, and what they open grows out of there. If you would rather have the pill, switch off *No pill in the middle*
+  (Settings → Home panel). If you already have it there all the time, it stays.
+
+### Fixed
+
+- The pencil on a screenshot did nothing on computers without the Snipping Tool. It now opens the editor of ShareX if that is running, or else the Snipping
+  Tool, Paint, or another program for pictures such as GIMP, Paint.NET or Krita. If there is none, Smooth says so.
+
 ## 0.16.1
 
 ### Changed

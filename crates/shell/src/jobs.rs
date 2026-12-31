@@ -58,6 +58,8 @@ pub enum Msg {
     /// Files to send, and to whom if that is clear.
     Chosen(Option<String>, Vec<String>),
     Files(String, Vec<os::files::Hit>),
+    /// Nothing here can draw on a picture.
+    Undrawn,
     /// What is in a file.
     Peek(String, Option<os::peek::Peek>),
     /// How many things an add-on has answered with, when it was only asked whether it does.

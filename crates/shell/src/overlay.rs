@@ -49,17 +49,17 @@ pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     if st.cfg.bar.floating_panels {
         None
     } else {
-        panel_owner(w)
+        panel_owner(st, w)
     }
 }
 
 /// The island that normally expands, even when the panel is set to float.
-pub fn panel_owner(w: &What) -> Option<Island> {
+pub fn panel_owner(st: &State, w: &What) -> Option<Island> {
     match w {
         // Where its button is.
         What::Start => Some(Island::Apps),
-        What::Home | What::Code | What::Shot => Some(Island::Pill),
-        // The clock has all that is there to look back at. The pill is mostly away.
+        What::Home | What::Code | What::Shot => Some(st.speaker()),
+        // The clock has all that is there to look back at.
         What::Day | What::Clips | What::Update | What::Quick(_) => Some(Island::Status),
         _ => None,
     }
@@ -419,7 +419,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if st.cfg.bar.floating_panels && panel_owner(st, w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -865,7 +865,7 @@ impl Overlay {
         let (b, at) = (&f.picture, f.at);
         let time = motion.flight();
         let k = self.scale;
-        let pill = self.surface(Slot::Bar(Island::Pill)).filter(|s| !time.is_zero() && self.side.shows(Island::Pill) && matches!(s.what, What::Island(_)))?.rect;
+        let pill = self.surface(Slot::Bar(st.speaker())).filter(|s| !time.is_zero() && self.side.shows(st.speaker()) && matches!(s.what, What::Island(_)))?.rect;
         let to = px(views::bar::shot_place(st)?.offset(pill.x, pill.y), k);
         // As large as the pointer can hold, and all of it on the screen.
         let w = (f.width * k).min(self.m.w as f32 / 3.0);
@@ -1006,6 +1006,9 @@ mod tests {
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
+            st.cfg.bar.quiet_pill = true;
+            assert_eq!(grows_from(&st, &What::Shot), (!floating).then_some(Island::Status), "without a pill");
+            st.cfg.bar.quiet_pill = false;
             for what in [What::Home, What::Code, What::Shot] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }

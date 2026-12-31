@@ -1185,6 +1185,7 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Undrawn => self.say(tr("That did not work"), tr("There is no program for drawing on pictures")),
             Msg::Peek(path, p) => {
                 st.peeks.borrow_mut().insert(path, p.map(Rc::new));
                 self.dirty |= topic::SEARCH;
@@ -1673,7 +1674,7 @@ impl App {
                 revealed: self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: pointed.or(shot.then_some(Island::Pill)).or_else(|| self.news(full).then(|| self.st.speaker())),
+                news: pointed.or(shot.then(|| self.st.speaker())).or_else(|| self.news(full).then(|| self.st.speaker())),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
@@ -1787,11 +1788,11 @@ impl App {
             What::Start | What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
             What::Share => Island::Share,
-            _ => Island::Pill,
+            _ => self.st.speaker(),
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
+            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&self.st, &what).is_none() {
                 return s.place(island);
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.

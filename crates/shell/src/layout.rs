@@ -21,8 +21,8 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
-    // Panels grow out of the pill, so it comes for them.
-    items.retain(|i| i.kind != Island::Pill || !st.pill_rests() || grown.is_some_and(|g| g.0 == Island::Pill));
+    // The clock does its work, unless it is wanted.
+    items.retain(|i| i.kind != Island::Pill || st.speaker() == Island::Pill);
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
     loop {
@@ -54,7 +54,10 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     if let Some((i, s)) = grown {
         // A panel stays over its island, and one from the side opens away from the pill.
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
+        let narrower = placed.iter().any(|p| p.kind == i && p.w > s.0);
         let hold = match at.cmp(&mid) {
+            // What the clock says stands at its left. A small panel for that comes up where the pointer is.
+            _ if i == Island::Status && narrower => 0.0,
             Ordering::Less => 1.0,
             Ordering::Equal => 0.5,
             Ordering::Greater => 0.0,
@@ -150,19 +153,17 @@ mod tests {
     }
 
     #[test]
-    fn the_pill_comes_when_it_is_needed() {
+    fn the_clock_says_it_when_there_is_no_pill() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);
         let has = |v: &[(Island, Rect)], i: Island| v.iter().any(|x| x.0 == i);
         assert!(has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
         st.cfg.bar.quiet_pill = true;
         assert!(!has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
-        assert!(has(&islands(&st, &sh, &mut ctx, Some((Island::Pill, (760.0, 520.0)))), Island::Pill));
         assert!(!has(&islands(&st, &sh, &mut ctx, Some((Island::Status, (456.0, 520.0)))), Island::Pill));
         let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let clock = |v: &[(Island, Rect)]| v.iter().find(|x| x.0 == Island::Status).unwrap().1;
         let rest = clock(&islands(&st, &sh, &mut ctx, None));
-        // What is brief is said next to the clock, and by a pill that is there anyway.
         st.volume_until = Some(soon);
         let v = islands(&st, &sh, &mut ctx, None);
         assert!(!has(&v, Island::Pill) && clock(&v).w > rest.w && clock(&v).h == rest.h);
@@ -179,9 +180,10 @@ mod tests {
         let v = islands(&st, &sh, &mut ctx, None);
         assert!(has(&v, Island::Pill) && clock(&v).h == rest.h && st.speaker() == Island::Pill);
         (st.cfg.bar.quiet_pill, st.toast) = (true, None);
-        // Music stays for longer, and has the pill.
+        // What stays for longer has the same place.
         st.timer = Some(crate::state::Timer { total: 60, ends: soon, paused: None, focus: false });
-        assert!(has(&islands(&st, &sh, &mut ctx, None), Island::Pill));
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert!(!has(&v, Island::Pill) && clock(&v).w > rest.w);
         st.timer = None;
         // Readings in one island are not wider than apart.
         st.volume_until = None;

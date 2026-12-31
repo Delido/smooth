@@ -416,10 +416,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("clock", mode)) => {
                 let soon = Instant::now() + Duration::from_secs(60);
+                if mode != "code" {
+                    st.code = None;
+                }
                 match mode {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "volume" => st.volume_until = Some(soon),
                     "code" => {}
+                    "music" => {}
+                    "shot" => copy(st),
+                    "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => return None,
                 }
                 What::Island(Island::Status)

@@ -146,13 +146,13 @@ pressed once that window has had it for a moment and *every key is up*. An Enter
 sends the message. If the window does not come, or runs as administrator, it stays with copying, and the pill says so.
 
 A picture counts as a screenshot if it comes from a program that takes them, or right after the keys for one. It then flies from
-the pointer to its place in the pill. While the editor of the Snipping Tool is in front, each stroke copies the picture again;
+the pointer to its place in the island that speaks (`State::speaker`: the clock, or the pill for those who want one). While the editor of the Snipping Tool is in front, each stroke copies the picture again;
 only the last version is worth keeping, so it replaces the one before.
 
 Windows runs a drag in a loop of its own until the button is let go. That loop has a thread for itself (`shell/take.rs`), which borrows the state of the
 mouse from ours, or the bar would stand still for as long. Only copying is offered, so no program can take the file out of the list.
 The picture on the pointer is ours: Windows draws one only over programs that ask for it, and none on the way there. It leans back from the way it
-goes, and a screenshot that nobody took flies back into the pill.
+goes, and a screenshot that nobody took flies back into its island.
 
 ## Taskbar
 
@@ -176,9 +176,9 @@ copies Explorer's updated rectangle back, so in-process, elevated, and third-par
 
 ## Hiding
 
-What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the pill, only a panel in the middle
+What a screen shows of the bar is one of four things (`Side` in `shell/overlay.rs`): all of it, only the island that speaks, only a panel in the middle
 of the screen, or nothing. A pure function decides, from whether the bar is unwanted there (a full-screen window, the setting, a window that
-reaches it), whether the pointer called it back, whether something of it is open, and whether the pill has something to say.
+reaches it), whether the pointer called it back, whether something of it is open, and whether there is something to say.
 
 - The islands are one row in the middle of the screen. A pill that comes out alone takes the middle itself, and slides to its place in the row
   if the rest of the bar follows.

@@ -319,17 +319,23 @@ fn invoke(path: &str, part: &str) -> Result<()> {
         }
     }
 }
-/// Open a picture where it can be drawn on: in the Snipping Tool, or in whatever edits pictures here.
+/// Open a picture where it can be drawn on. `false` when nothing here can do that.
 pub fn draw_on(path: &str) -> bool {
-    unsafe {
-        let snip = || -> Result<u32> {
+    const SNIPPING: &str = "Microsoft.ScreenSketch_8wekyb3d8bbwe!App";
+    const EDITORS: [&str; 7] = ["mspaint", "paintdotnet", "gimp", "krita", "photoshop", "affinity", "snagiteditor"];
+    let snip = || -> Result<u32> {
+        unsafe {
+            // Asked for an app that is not there, Windows may still say that all went well.
+            item(SNIPPING)?;
             let m: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
             let one: IShellItemArray = SHCreateShellItemArrayFromShellItem(&item(path)?)?;
-            m.ActivateForFile(w!("Microsoft.ScreenSketch_8wekyb3d8bbwe!App"), &one, w!("open"))
-        };
-        // `ActivateForFile` comes second: with some versions it reports success and nothing opens.
-        open_with(path, "screensketch") || snip().is_ok() || crate::util::edit(path)
-    }
+            m.ActivateForFile(&HSTRING::from(SNIPPING), &one, w!("open"))
+        }
+    };
+    // Whoever takes screenshots with ShareX draws on them there. It registers for no kind of file.
+    let sharex = || crate::util::running("sharex.exe").is_some_and(|exe| crate::util::run(&exe, &format!("-ImageEditor \"{path}\""), false));
+    // `ActivateForFile` comes second: with some versions it reports success and nothing opens.
+    sharex() || open_with(path, "screensketch") || snip().is_ok() || EDITORS.iter().any(|e| open_with(path, e)) || crate::util::edit(path)
 }
 /// What a program that sends notifications calls itself; empty if nobody knows.
 pub fn sender_name(id: &str) -> String {
@@ -565,6 +571,11 @@ pub fn watch(post: Post<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "opens a picture where it can be drawn on; SMOOTH_PICTURE says which"]
+    fn a_picture_can_be_drawn_on() {
+        assert!(draw_on(&std::env::var("SMOOTH_PICTURE").unwrap()));
+    }
     #[test]
     fn the_package_of_a_family() {
         assert_eq!(full_name("Smooth.NoSuchThing_8wekyb3d8bbwe"), None);

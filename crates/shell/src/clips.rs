@@ -2,7 +2,7 @@
 //! a screenshot in the pill.
 use crate::app::{file, App, Tick};
 use crate::icons::BIG;
-use crate::jobs::Copied;
+use crate::jobs::{Copied, Msg};
 use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::Place;
@@ -11,7 +11,6 @@ use crate::ui::Ui;
 use crate::views::{clips, topic};
 use crate::win;
 use smooth_compose::Bitmap;
-use smooth_core::config::Island;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::rect;
@@ -334,7 +333,7 @@ impl App {
         self.dirty |= topic::PILL;
         for screen in &mut self.screens {
             if screen.end_flight() {
-                screen.land(Island::Pill, self.motion);
+                screen.land(self.st.speaker(), self.motion);
             }
         }
     }
@@ -351,7 +350,7 @@ impl App {
     pub fn shot_expires(&mut self) {
         let now = Instant::now();
         let Some(s) = self.st.shot.filter(|s| s.until <= now) else { return };
-        let looking = self.panel() == Some(&What::Shot) || self.taking.is_some() || matches!(self.hover, Some((_, Slot::Bar(Island::Pill), _)));
+        let looking = self.panel() == Some(&What::Shot) || self.taking.is_some() || matches!(self.hover, Some((_, Slot::Bar(i), _)) if i == self.st.speaker());
         if looking {
             self.st.shot = Some(Shot { until: now + LINGER, ..s });
         } else {
@@ -376,8 +375,11 @@ impl App {
         self.expect();
         self.close(false);
         self.drop_shot();
+        let link = self.link.clone();
         util::thread("edit", move || {
-            apps::draw_on(&path);
+            if !apps::draw_on(&path) {
+                link.send(Msg::Undrawn);
+            }
         });
     }
 

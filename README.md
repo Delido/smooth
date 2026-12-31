@@ -34,20 +34,20 @@ to hide these controls.
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
 three speeds.
 
-**The pill** in the middle comes when there is something to show, and shows what matters now: the music with a live sound wave, a running timer, the next event, a
-notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
+**The clock** says what matters now, right next to the time: the music with a live sound wave, a running timer, the next event, a
+notification, a volume change, a microphone or camera in use, a login code to copy. If you prefer a pill of its own for that in the middle, there is a switch. Click
+what it says and it becomes the home panel:
 
 - player with seeking, timer and focus mode;
-- stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
+- stash: the last things you copied, and files you dropped on the clock, ready to be dragged out again into any program;
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
-**The clock** opens your notifications, what you copied, your to-dos and the calendar, and shows how many came since you last looked. New ones, login codes and the volume
-appear next to it for a moment.
+**The time** opens your notifications, what you copied, your to-dos and the calendar, and shows how many came since you last looked.
 
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
 
-**A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
+**A screenshot** flies to the clock and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
 closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
 
 ![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)

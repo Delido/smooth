@@ -915,49 +915,30 @@ impl State {
             own
         }
     }
-    /// The pill has nothing to say, and is not wanted for that.
-    pub fn pill_rests(&self) -> bool {
-        self.cfg.bar.quiet_pill && self.pill() == Pill::Idle
-    }
-    /// What is said briefly next to the clock. A pill that is always there says it itself.
+    /// What stands next to the clock, unless there is a pill of its own for it.
     pub fn at_clock(&self) -> Option<Pill> {
-        if !self.cfg.bar.quiet_pill {
-            return None;
-        }
-        let now = Instant::now();
-        if self.volume_until.is_some_and(|t| t > now) {
-            Some(Pill::Volume)
-        } else if self.toast.as_ref().is_some_and(|t| t.until > now) {
-            Some(Pill::Toast)
-        } else {
-            self.code.as_ref().is_some_and(|c| c.until > now).then_some(Pill::Code)
-        }
+        Some(self.pill()).filter(|p| self.cfg.bar.quiet_pill && *p != Pill::Idle)
     }
-    /// The island that comes out alone when there is something to say while the bar is away.
+    /// The island that says what there is to say, and opens what belongs to that.
     pub fn speaker(&self) -> Island {
-        let now = Instant::now();
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
-        let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        match self.at_clock() {
-            Some(Pill::Volume) => Island::Status,
-            Some(_) if shot.is_none() || shot < toast => Island::Status,
-            _ => Island::Pill,
+        if self.cfg.bar.quiet_pill {
+            Island::Status
+        } else {
+            Island::Pill
         }
     }
     pub fn pill(&self) -> Pill {
         let now = Instant::now();
-        // The clock says what is brief.
-        let brief = !self.cfg.bar.quiet_pill;
-        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| brief && *t > now);
+        let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if brief && self.volume_until.is_some_and(|t| t > now) {
+        if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
             // Of these two whichever came last.
             Pill::Shot
         } else if toast.is_some() {
             Pill::Toast
-        } else if brief && self.code.as_ref().is_some_and(|c| c.until > now) {
+        } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer

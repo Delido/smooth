@@ -387,7 +387,9 @@ fn one(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 pill(&mut dry, st, p.clone());
                 let r = rect(f.x, 0.0, dry.x, f.h).inset(3.0, 3.0);
                 if let (Some(ui), Some((label, act))) = (&mut f.ui, said(st, p.clone())) {
-                    ui.spot(r, &label, r.h / 2.0, act).alt = Act::Open(What::Menu(Menu::Bar));
+                    let s = ui.spot(r, &label, r.h / 2.0, act);
+                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.take = st.shot.map(|s| s.id).filter(|_| p == Pill::Shot);
                 }
                 pill(f, st, p);
                 f.add(1.0, |ui, r| ui.p.fill(r.center(1.0, 20.0), 0.0, c.line));
@@ -703,13 +705,21 @@ pub fn music_color(st: &State) -> Color {
     st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
 }
 
-/// Where the picture of a screenshot sits in the pill.
+/// Where the picture of a screenshot sits in the island that shows it.
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
-    Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
+    Some(rect(SHOT_GAP, (height(st, st.speaker()) - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// Two lines in an island of any height.
+fn upper(r: Rect) -> Rect {
+    rect(r.x, (r.h - 34.0) / 2.0, r.w, 18.0)
+}
+fn lower(r: Rect) -> Rect {
+    rect(r.x, (r.h - 34.0) / 2.0 + 17.0, r.w, 16.0)
+}
+/// What there is to say, in the pill or next to the clock.
 fn pill(f: &mut Flow, st: &State, p: Pill) {
     let c = f.c;
     match p {
@@ -741,8 +751,8 @@ fn pill(f: &mut Flow, st: &State, p: Pill) {
                 if n > 1 {
                     return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
                 }
-                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+                ui.text(&title, upper(r), 13.0, 600, c.text);
+                ui.text(doing(a.phase), lower(r), 11.5, 400, if waits { c.warn } else { c.dim });
             });
             f.gap(18.0);
         }
@@ -761,7 +771,7 @@ fn pill(f: &mut Flow, st: &State, p: Pill) {
             let shown = w.clamp(60.0, 210.0);
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (upper(r), Some(lower(r))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -847,8 +857,8 @@ fn pill(f: &mut Flow, st: &State, p: Pill) {
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(title, upper(r), 13.0, 600, c.text);
+                ui.text(sub, lower(r), 11.5, 400, c.dim);
             });
             f.gap(20.0);
         }
