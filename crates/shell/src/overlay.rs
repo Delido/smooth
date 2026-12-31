@@ -58,8 +58,9 @@ pub fn panel_owner(w: &What) -> Option<Island> {
     match w {
         // Where its button is.
         What::Start => Some(Island::Apps),
-        What::Home | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
-        What::Day | What::Quick(_) => Some(Island::Status),
+        What::Home | What::Code | What::Shot | What::Update => Some(Island::Pill),
+        // The clock has all that is there to look back at. The pill is mostly away.
+        What::Day | What::Clips | What::Quick(_) => Some(Island::Status),
         _ => None,
     }
 }
@@ -1000,10 +1001,10 @@ mod tests {
         for floating in [false, true, false] {
             st.cfg.bar.floating_panels = floating;
             assert_eq!(grows_from(&st, &What::Start), (!floating).then_some(Island::Apps));
-            for what in [What::Home, What::Clips, What::Code, What::Shot, What::Update] {
+            for what in [What::Home, What::Code, What::Shot, What::Update] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Pill));
             }
-            for what in [What::Day, What::Quick(Quick::Main)] {
+            for what in [What::Day, What::Clips, What::Quick(Quick::Main)] {
                 assert_eq!(grows_from(&st, &what), (!floating).then_some(Island::Status));
             }
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);

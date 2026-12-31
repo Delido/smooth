@@ -3,6 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.16.0
+
+### New
+
+- Shortcuts of your own, for apps, commands, add-ons, window layouts and places for windows. Settings → Shortcuts has them all; in Start, Ctrl+K on a
+  result assigns one. The list in Start shows them.
+- Start shows what is in a result while you type: pictures, the beginning of texts, what is in a folder, with size and date.
+- The search in Start also finds what you copied, texts and pictures alike, and Enter pastes it.
+
+### Changed
+
+- Add-ons have a page each in the settings, with room for addresses and tokens, a link to where a token is made, a button that checks whether everything is
+  right, and a shortcut. The list says which ones still miss something.
+- What you copied (Win+V) opens out of the clock, where the rest of it is, and no longer as an island of its own in the middle.
+
 ## 0.15.0
 
 ### New

@@ -71,11 +71,15 @@ pub fn run(args: &[String]) -> Result<()> {
         };
         let out = args.get(1).cloned().unwrap_or("out.png".into());
         // The first pass finds out which pictures are needed.
-        for _ in 0..2 {
+        for _ in 0..3 {
             gfx.shared.cut();
             let (w, h, px) = paint(&gfx, &st, &list, scale)?;
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
+                if let Some(p) = k.strip_prefix(PEEK) {
+                    st.peeks.borrow_mut().insert(p.into(), os::peek::peek(p).map(std::rc::Rc::new));
+                    continue;
+                }
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
                 st.icons.borrow_mut().insert(k, i);
             }
@@ -113,6 +117,28 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Notes;
             What::Home
         }
+        "start-text" | "start-folder" | "start-picture" | "start-clip" | "start-app" => {
+            copy(st);
+            st.cfg.keys.insert("Ctrl+Alt+N".into(), "app:Notes".into());
+            let (typed, path) = match name {
+                "start-text" => ("win.ini", r"C:\Windows\win.ini"),
+                "start-folder" => ("Web", r"C:\Windows\Web"),
+                "start-picture" => ("img19", r"C:\Windows\Web\Wallpaper\Windows\img19.jpg"),
+                "start-clip" => ("picture", ""),
+                _ => ("notes", ""),
+            };
+            st.field = Some(Field::Search);
+            st.drafts.insert(Field::Search, TextBox::new(typed));
+            st.results = crate::search::results(st, typed);
+            if path.is_empty() {
+                st.selected = st.results.iter().position(|h| matches!(h.act, Act::Paste(_))).unwrap_or(0);
+            } else {
+                let name = path.rsplit('\\').next().unwrap_or(path).to_string();
+                st.selected = 0;
+                st.results.insert(0, crate::search::file_hit(&os::files::Hit { name, path: path.into(), folder: !path.contains('.') }));
+            }
+            What::Start
+        }
         "start" | "start-tiles" | "start-menu" | "start-addon" => {
             if name == "start-tiles" {
                 st.cfg.search.start = smooth_core::config::Start::Tiles;
@@ -130,6 +156,25 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 return Some(vec![What::Menu(Menu::Hit(st.selected))]);
             }
             What::Start
+        }
+        "settings-keys" => {
+            st.addons = crate::addons::demo();
+            st.cfg.addons.on = vec!["ssh".into(), "onedev".into()];
+            for (k, what) in [("Ctrl+Alt+N", "app:Notes"), ("Win+Shift+C", "command:Colour picker"), ("Ctrl+Alt+Left", "window:Left half")] {
+                st.cfg.keys.insert(k.into(), what.into());
+            }
+            st.recording = Some("addon:ssh".into());
+            What::Settings(Page::Keys)
+        }
+        "settings-addon" => {
+            st.addons = crate::addons::demo();
+            st.cfg.addons.on = vec!["onedev".into()];
+            st.cfg.addons.values.insert("onedev.token".into(), "x".into());
+            st.cfg.addons.values.insert("onedev.server".into(), "https://onedev.example.com".into());
+            let i = st.addons.iter().position(|a| a.id == "onedev").unwrap_or(0) as u8;
+            st.drafts.insert(Field::Addon(i, 0), TextBox::new("https://onedev.example.com"));
+            (st.addon_open, st.checked) = (Some("onedev".into()), Some(("onedev".into(), Some(Ok(14)))));
+            What::Settings(Page::Addons)
         }
         "settings-addons" => {
             st.addons = crate::addons::demo();

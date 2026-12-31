@@ -1,6 +1,8 @@
 //! Start and search are one panel: typing turns the first into the second.
+use crate::icons::BIG;
 use crate::state::*;
 use crate::ui::*;
+use smooth_compose::{Align, TextStyle};
 use smooth_core::config::Start;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
@@ -14,7 +16,9 @@ const ROW: f32 = 50.0;
 const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
 /// The other look of it: one list, to be gone through by keyboard.
-const LIST: (f32, f32) = (760.0, 520.0);
+const LIST: (f32, f32) = (860.0, 540.0);
+/// Next to it, while something is looked for: what the chosen result looks like.
+const SIDE: f32 = 320.0;
 const TOP: f32 = 58.0;
 pub const FOOT: f32 = 46.0;
 const ITEM: f32 = 42.0;
@@ -136,7 +140,13 @@ fn list(ui: &mut Ui) {
     let mut foot = a.cut_bottom(FOOT);
     ui.p.fill(rect(foot.x, foot.y, foot.w, 1.0), 0.0, c.line);
     foot = foot.inset(12.0, 0.0);
-    let a = a.inset(8.0, 6.0);
+    let mut a = a.inset(8.0, 6.0);
+    if let Some(h) = st.results.get(st.selected).filter(|_| looks(st)) {
+        let side = a.cut_right(SIDE.min(a.w * 0.42)).inset(2.0, 4.0);
+        a.cut_right(8.0);
+        ui.card(side);
+        closer(ui, h, side.inset(14.0, 14.0));
+    }
     let busy = addon.is_some_and(|a| st.asked.id != a.id || st.asked.busy);
     if st.results.is_empty() {
         let (title, sub) = (if busy { tr("Looking around…") } else { tr("Nothing found") }, addon.map_or("", |a| a.is.name.as_str()));
@@ -170,6 +180,89 @@ fn list(ui: &mut Ui) {
         ui.text(if busy { tr("Looking around…") } else { &a.is.name }, foot, 12.5, 400, c.faint);
     }
 }
+/// Whether there is a closer look at the results. The whole time while typing, so that nothing jumps; what add-ons say
+/// is only lines.
+fn looks(st: &State) -> bool {
+    let q = st.draft(Field::Search);
+    searching(st) && !q.trim_start().starts_with('>') && crate::addons::meant(st, q).is_none()
+}
+fn closer(ui: &mut Ui, h: &Hit, a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    match (&h.act, &h.icon) {
+        (Act::Paste(id), _) => {
+            if let Some(i) = st.stash.get(*id) {
+                super::clips::look(ui, i, a);
+            }
+        }
+        (_, IconRef::File(p)) => file(ui, h, p, a),
+        _ => {
+            let mut a = a.center(a.w, 158.0);
+            ui.picture(&h.icon, a.cut_top(80.0).center(72.0, 72.0));
+            a.cut_top(14.0);
+            ui.center(&h.title, a.cut_top(24.0), 16.0, 600, c.text);
+            for s in [&h.sub, &h.kind].into_iter().filter(|s| !s.is_empty()) {
+                ui.center(s, a.cut_top(20.0), 12.0, 400, c.dim);
+            }
+        }
+    }
+}
+/// What is in a file or folder, as far as that can be told at a glance.
+fn file(ui: &mut Ui, h: &Hit, path: &str, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let peek = st.peek(path);
+    let mut facts = vec![];
+    if let Some(p) = &peek {
+        if let Some(v) = &p.inside {
+            facts.push(if v.len() >= smooth_platform::peek::NAMES { format!("{}+", v.len()) } else { smooth_core::i18n::plural(v.len() as u64, "item", "items") });
+        } else {
+            // Nothing is said to be empty that is not.
+            facts.push(bytes(if p.bytes > 0 { p.bytes.max(1024) } else { 0 }));
+        }
+        if p.changed > 0 {
+            facts.push(when(st, p.changed));
+        }
+    }
+    ui.center(&facts.join(" · "), a.cut_bottom(18.0), 11.5, 400, c.dim);
+    ui.center(&h.sub, a.cut_bottom(18.0), 11.5, 400, c.faint);
+    ui.center(&h.title, a.cut_bottom(22.0), 14.0, 600, c.text);
+    a.cut_bottom(8.0);
+    // Until it has been looked into, nobody knows whether it is here at all.
+    let Some(p) = peek else { return };
+    if let Some(v) = &p.inside {
+        for (name, dir) in v {
+            if a.h < 26.0 {
+                break;
+            }
+            let mut r = a.cut_top(26.0);
+            ui.p.icon(if *dir { g::FOLDER } else { g::FILE }, r.cut_left(20.0), 13.0, if *dir { c.accent } else { c.dim });
+            r.cut_left(8.0);
+            ui.text(name, r, 12.5, 400, c.text);
+        }
+        return;
+    }
+    if let Some(t) = &p.text {
+        let t: String = t.chars().take(1800).collect();
+        ui.p.clip(a);
+        ui.p.text(&t, a.inset(3.0, 2.0), TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.text, wrap: true });
+        return ui.p.unclip();
+    }
+    // A large one that is still in the cloud would have to be fetched first.
+    let large = (smooth_platform::peek::is_picture(path) && !p.away).then(|| st.icon(&format!("{BIG}{path}"))).flatten();
+    match large.or_else(|| st.icon(&format!("preview:{path}"))) {
+        Some(b) if smooth_platform::peek::is_picture(path) => super::clips::framed(ui, &b, a),
+        Some(b) => ui.p.image_fit(&b, a.center(a.w.min(240.0), a.h.min(240.0)), 1.0),
+        None => ui.p.icon(g::FILE, a, 34.0, c.faint),
+    }
+}
+/// How long ago, or the day if that is long ago. `utc` in seconds.
+fn when(st: &State, utc: i64) -> String {
+    let now = super::bar::utc(st);
+    if now - utc < 7 * 86400 {
+        return super::home::ago(st, utc);
+    }
+    let form = smooth_core::config::General { date: smooth_core::config::DateShows::Numbers, weekday: false, year: true, ..Default::default() };
+    smooth_core::i18n::bar_date(smooth_core::date::Date::of(utc + st.now - now), &form)
+}
 fn list_body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let a = ui.p.area();
@@ -196,6 +289,14 @@ fn list_body(ui: &mut Ui) {
             let w = ui.p.measure(&h.kind, 12.0, 400) + 4.0;
             ui.right(&h.kind, r.cut_right(w), 12.0, 400, c.faint);
             r.cut_right(12.0);
+        }
+        if let Some(k) = smooth_core::combo::of(&st.cfg.keys, &h.key).filter(|_| !h.key.is_empty()) {
+            let k = smooth_platform::keys::printed(k);
+            let w = ui.p.measure(&k, 11.0, 600) + 14.0;
+            let k_at = r.cut_right(w).center(w, 20.0);
+            ui.p.fill(k_at, 6.0, c.track);
+            ui.center(&k, k_at, 11.0, 600, c.dim);
+            r.cut_right(10.0);
         }
         let w = (ui.p.measure(&h.title, 13.5, 600) + 2.0).min(r.w * if h.sub.is_empty() { 1.0 } else { 0.7 });
         ui.text(&h.title, r.cut_left(w), 13.5, 600, c.text);

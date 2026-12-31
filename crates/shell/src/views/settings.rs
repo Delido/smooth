@@ -1,4 +1,6 @@
 //! Settings. Each page is a list of rows; every change applies at once.
+mod addons;
+mod keys;
 use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
@@ -116,6 +118,32 @@ impl List<'_, '_, '_> {
         } else {
             self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
             self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+        }
+        Some(r)
+    }
+    /// A row that begins with a picture.
+    fn tile(&mut self, icon: &IconRef, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
+        let r = self.a.cut_top(62.0).inset(0.0, 3.0);
+        if self.dry {
+            return None;
+        }
+        let c = self.ui.c;
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let mut q = r.inset(ROW_PAD - 4.0, 0.0);
+        let p = q.cut_left(36.0).center(36.0, 36.0);
+        if let IconRef::Glyph(gl) = icon {
+            self.ui.p.fill(p, 11.0, c.track);
+            self.ui.p.icon(*gl, p, 17.0, c.text);
+        } else {
+            self.ui.picture(icon, p.center(30.0, 30.0));
+        }
+        q.cut_left(12.0);
+        q.cut_right(ctl);
+        if sub.is_empty() {
+            self.ui.text(title, q, 13.5, 600, c.text);
+        } else {
+            self.ui.text(title, rect(q.x, q.y + 9.0, q.w, 20.0), 13.5, 600, c.text);
+            self.ui.text(sub, rect(q.x, q.y + 29.0, q.w, 18.0), 12.0, 400, c.dim);
         }
         Some(r)
     }
@@ -381,32 +409,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
-        Page::Addons => {
-            l.note(tr("Scripts that answer in the search. Type the word of one and a space, and then what you are looking for. They only run while you ask them something."));
-            for (i, a) in st.addons.iter().enumerate() {
-                let on = cfg.addons.on.contains(&a.id);
-                let id = a.id.clone();
-                let sub = format!("{} · {}", a.is.word, smooth_core::i18n::text(&a.is.about));
-                l.switch(&a.is.name, &sub, on, Act::Set(Rc::new(move |c| if on { c.addons.on.retain(|x| *x != id) } else { c.addons.on.push(id.clone()) })));
-                for (j, s) in a.is.settings.iter().enumerate().filter(|_| on) {
-                    let name = format!("{}: {}", a.is.name, smooth_core::i18n::text(if s.name.is_empty() { &s.key } else { &s.name }));
-                    let key = crate::addons::key(&a.id, &s.key);
-                    if !s.secret {
-                        l.field(&name, "", Field::Addon(i as u8, j as u8), &s.hint);
-                    } else if cfg.addons.values.contains_key(&key) {
-                        l.button(&name, tr("Saved, and encrypted for you on this computer"), tr("Remove"), Act::Set(Rc::new(move |c| _ = c.addons.values.remove(&key))));
-                    } else {
-                        l.field(&name, "", Field::Secret(i as u8, j as u8), &s.hint);
-                    }
-                }
-            }
-            for (id, why) in &st.addons_broken {
-                l.button(id, &format!("{}: {why}", tr("Cannot be used")), tr("Open folder"), Act::Url(crate::addons::folder().join(id).to_string_lossy().into_owned()));
-            }
-            l.section(tr("Add-ons of your own"));
-            l.button(tr("Folder for them"), tr("One folder for each, with an addon.toml and a script"), tr("Open folder"), Act::AddonFolder);
-            l.button(tr("How to write one"), "", tr("Open"), Act::Url(crate::addons::HOW_TO.into()));
-        }
+        Page::Addons => addons::list(l),
         Page::Alerts => {
             l.section(tr("Notifications"));
             l.toggle(tr("Do not disturb"), tr("New ones wait quietly in the home panel"), cfg.alerts.do_not_disturb, |c| c.alerts.do_not_disturb ^= true);
@@ -431,6 +434,7 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
         }
         Page::Keys => {
+            keys::own(l);
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);

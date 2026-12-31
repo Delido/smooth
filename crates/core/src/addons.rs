@@ -25,6 +25,10 @@ pub struct Setting {
     pub hint: String,
     /// Kept encrypted, and never shown again.
     pub secret: bool,
+    /// It works without.
+    pub optional: bool,
+    /// The page where one gets it. `{server}` in it is the setting with that key.
+    pub link: String,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Addon {

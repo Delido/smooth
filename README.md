@@ -54,7 +54,7 @@ closer look and draw on it. If you do nothing, it goes away by itself, and is in
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
 of their own (`timer 10`, `awake 2h`, `yt lo-fi`, `gh rust`), and the web. It is one list for the keyboard: arrows to choose, <kbd>Enter</kbd>
 to open, <kbd>Ctrl</kbd>+<kbd>K</kbd> for whatever else can be done, such as running an app as administrator, showing its file, or
-uninstalling it. What you use often moves up. If you like a menu with tiles better, choose it under *Settings → Start & search*.
+uninstalling it. Next to the list you see what is in a result: the picture, the beginning of the text, the files in the folder. What you use often moves up. If you like a menu with tiles better, choose it under *Settings → Start & search*.
 
 **Add-ons** answer in the search as well: type `ssh web` and connect, `ha kitchen` and switch the light, or find
 something in GitHub, OneDev, Proxmox, Paperless-ngx, BookStack or Jellyfin. They are small scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
@@ -100,6 +100,9 @@ or another language is [a small change](CONTRIBUTING.md#languages).
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon to pin it, unpin it or end its program |
 
 Each of these can be handed back to Windows in the settings.
+
+Anything Start finds can have a shortcut of its own: an app, a command, an add-on, a window layout, `left half`. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> on it and choose
+*Assign a shortcut…*, or use *Settings → Shortcuts*.
 
 Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and other panels above the bar without moving its icons.
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.

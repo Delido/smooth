@@ -12,3 +12,4 @@ hint = "http://jellyfin.local:8096"
 key = "key"
 name = "API key"
 secret = true
+link = "{server}/web/#/dashboard/keys"

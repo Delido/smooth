@@ -196,6 +196,8 @@ pub struct Config {
     pub ai: Ai,
     pub packages: Packages,
     pub addons: Addons,
+    /// Key combinations of one's own, and what each of them is for.
+    pub keys: crate::combo::Combos,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -568,6 +570,7 @@ impl Config {
             ai: section(&t, "ai"),
             packages: section(&t, "packages"),
             addons: section(&t, "addons"),
+            keys: section(&t, "keys"),
         };
         c.repair();
         c
@@ -581,6 +584,7 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
+        self.keys.retain(|k, what| !what.is_empty() && crate::combo::Combo::parse(k).is_some_and(|c| c.check().is_ok()));
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {

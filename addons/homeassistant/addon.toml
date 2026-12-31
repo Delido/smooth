@@ -13,3 +13,4 @@ hint = "http://homeassistant.local:8123"
 key = "token"
 name = "Access token"
 secret = true
+link = "{server}/profile/security"

@@ -15,6 +15,7 @@ pub mod media;
 pub mod net;
 pub mod notify;
 pub mod parents;
+pub mod peek;
 pub mod power;
 pub mod privacy;
 pub mod secret;

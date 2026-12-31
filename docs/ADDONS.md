@@ -61,7 +61,7 @@ A folder with the name of one that comes with Smooth takes its place.
 | `glyph` | `terminal`, `server`, `code`, `file`, `folder`, `globe`, `link`, `person`, `picture`, `todo`, `book`, `ok`, `bad`, `wait`, `key`, `bolt`, or the number of a glyph in Segoe Fluent Icons, such as `E774` |
 | `whole` | `true` if the script always answers with everything it has. Then it is asked once each time the search opens, and Smooth searches in the answer |
 | `run` | the program to start instead of `main.ps1`, with its arguments: `["python", "main.py"]` |
-| `[[settings]]` | a field in the settings, as often as needed: `key`, `name`, `hint`, and `secret = true` for passwords and tokens |
+| `[[settings]]` | a field in the settings, as often as needed: `key`, `name`, `hint`, `secret = true` for passwords and tokens, `optional = true` if it works without, and `link`, the page where one gets it. `{server}` in the link is what was typed into the setting with the key `server` |
 
 Secrets are encrypted by Windows for your account on this computer, and are not shown again.
 

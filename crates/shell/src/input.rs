@@ -8,6 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
+use smooth_core::combo::Combo;
 use smooth_core::config::{Bar, Island, Start as StartLook};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
@@ -808,7 +809,7 @@ impl App {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Programs) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Programs | Field::Keys) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
@@ -1049,30 +1050,64 @@ impl App {
 
     // Keys pressed anywhere, from the hook.
 
+    /// A key that opens something also closes it.
+    fn toggle(&mut self, w: What, any: bool) {
+        let here = self.here();
+        let open = self.shown.panel.as_ref().filter(|_| !self.soft).map(|p| (&p.what, p.monitor));
+        match answer(open, &w, here, any) {
+            Answer::Close => self.close(true),
+            Answer::Open => self.open(w, Some(here), None),
+            Answer::Move => {
+                // The keyboard goes back to the same window as before.
+                let before = self.before;
+                self.close(false);
+                self.before = before;
+                self.open(w, Some(here), None)
+            }
+        }
+    }
+    /// One of the shortcuts the user has chosen.
+    fn shortcut(&mut self, c: Combo) {
+        let Some(what) = self.st.cfg.keys.get(&c.text()).cloned() else { return };
+        let Some(h) = crate::search::by_key(&self.st, &what) else {
+            return self.say(tr("Not on this computer"), &keys::printed(c));
+        };
+        self.learn(&h.key);
+        let at = At { monitor: self.here(), ..self.keyboard() };
+        match h.act {
+            Act::Open(w) => self.toggle(w, false),
+            // Forward, or away again, as on the bar.
+            Act::Launch(id) => self.act(Act::App(id), at),
+            Act::Ask(words) if self.panel() == Some(&What::Start) && self.st.draft(Field::Search).starts_with(&words) => self.close(true),
+            a => self.act(a, at),
+        }
+    }
+    /// What was pressed while something waited for a shortcut.
+    fn recorded(&mut self, c: Combo) {
+        let Some(what) = self.st.recording.clone() else { return };
+        if c.text() == "Esc" {
+            return self.record(None);
+        }
+        match c.check() {
+            Ok(c) => {
+                self.record(None);
+                self.set(|x| smooth_core::combo::give(&mut x.keys, &what, Some(c)));
+            }
+            Err(no) => {
+                self.st.refused = Some(no);
+            }
+        }
+        self.dirty |= topic::VIEW;
+    }
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
-        let toggle = |a: &mut App, w: What, any: bool| {
-            let here = a.here();
-            let open = a.shown.panel.as_ref().filter(|_| !a.soft).map(|p| (&p.what, p.monitor));
-            match answer(open, &w, here, any) {
-                Answer::Close => a.close(true),
-                Answer::Open => a.open(w, Some(here), None),
-                Answer::Move => {
-                    // The keyboard goes back to the same window as before.
-                    let before = a.before;
-                    a.close(false);
-                    a.before = before;
-                    a.open(w, Some(here), None)
-                }
-            }
-        };
         match k {
-            Key::Win => toggle(self, What::Start, true),
-            Key::Search => toggle(self, What::Start, false),
-            Key::Clips => toggle(self, What::Clips, false),
-            Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
-            Key::Quick => toggle(self, What::Quick(Quick::Main), false),
-            Key::Notifications => toggle(self, What::Day, false),
+            Key::Win => self.toggle(What::Start, true),
+            Key::Search => self.toggle(What::Start, false),
+            Key::Clips => self.toggle(What::Clips, false),
+            Key::Sound => self.toggle(What::Quick(Quick::Sound), false),
+            Key::Quick => self.toggle(What::Quick(Quick::Main), false),
+            Key::Notifications => self.toggle(What::Day, false),
             Key::Tray => {
                 self.open(What::Quick(Quick::Main), Some(self.here()), None);
                 // The icons only have places once Quick settings has been painted.
@@ -1104,6 +1139,8 @@ impl App {
                 }
                 self.choose(if back { -1 } else { 1 });
             }
+            Key::Own(c) => self.shortcut(c),
+            Key::Recorded(c) => self.recorded(c),
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {

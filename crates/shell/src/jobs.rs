@@ -58,6 +58,10 @@ pub enum Msg {
     /// Files to send, and to whom if that is clear.
     Chosen(Option<String>, Vec<String>),
     Files(String, Vec<os::files::Hit>),
+    /// What is in a file.
+    Peek(String, Option<os::peek::Peek>),
+    /// How many things an add-on has answered with, when it was only asked whether it does.
+    AddonChecked(String, Result<usize, String>),
     /// The add-ons in the folder of the user, and those that come with Smooth.
     Addons(Vec<Result<smooth_core::addons::Addon, (String, String)>>, Vec<smooth_core::addons::Addon>),
     /// What one says. Without a number it was not a search.
@@ -533,6 +537,15 @@ pub fn files(link: &Link, query: String) {
                 link.send(Msg::Files(query, hits));
             }
         }
+    });
+}
+
+/// Look into a file. It may be on a computer that takes its time.
+pub fn peek(link: &Link, path: String) {
+    let link = link.clone();
+    thread("peek", move || {
+        let p = os::peek::peek(&path);
+        link.send(Msg::Peek(path, p));
     });
 }
 

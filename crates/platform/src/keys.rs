@@ -1,8 +1,10 @@
 //! The keys the shell answers instead of Windows. The hook has a thread to itself: whatever the
 //! rest of the program does, typing stays immediate.
 use crate::Post;
+use smooth_core::combo::Combo;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::RwLock;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::*;
@@ -33,6 +35,10 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// One of those the user has chosen.
+    Own(Combo),
+    /// What was pressed while the shell waited for a new one.
+    Recorded(Combo),
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
 }
@@ -44,6 +50,10 @@ pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
 pub static NOTES: AtomicBool = AtomicBool::new(false);
+/// The combinations the user has chosen.
+pub static OWN: RwLock<Vec<Combo>> = RwLock::new(vec![]);
+/// The next combination is to be told, whatever it is, and nobody else gets it.
+pub static RECORDING: AtomicBool = AtomicBool::new(false);
 /// Set by the shell while the window switcher is open.
 pub static SWITCHING: AtomicBool = AtomicBool::new(false);
 static THREAD: AtomicU32 = AtomicU32::new(0);
@@ -107,7 +117,9 @@ struct Verdict {
     mask: bool,
     key: Option<Key>,
 }
-struct On {
+struct On<'a> {
+    own: &'a [Combo],
+    recording: bool,
     win_only: bool,
     win: bool,
     alt_tab: bool,
@@ -207,10 +219,10 @@ impl Machine {
                 } else if !self.down[VK_LWIN.0 as usize] && !self.down[VK_RWIN.0 as usize] {
                     self.win_async = false;
                     let active = std::mem::replace(&mut self.win, false);
-                    if active && !self.used && (on.win || on.win_only || self.kept) {
+                    if active && !self.used && (on.win || on.win_only || self.kept || on.recording) {
                         // Again, for those who hold Win back and give it to Windows only after the other key.
                         out.mask = true;
-                        if !self.kept && !self.with {
+                        if !self.kept && !self.with && !on.recording {
                             out.key = Some(Key::Win);
                         }
                     }
@@ -241,6 +253,16 @@ impl Machine {
             }
             _ => {}
         }
+        // AltGr is Ctrl and Alt to Windows, but it is there for typing.
+        let ctrl = self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize];
+        let types = self.down[VK_RMENU.0 as usize] && ctrl;
+        let combo = Combo { ctrl, alt: self.alt, shift: self.shift, win: self.win, key: vk };
+        if on.recording || !on.switching && !types && on.own.contains(&combo) {
+            self.kept |= self.win;
+            self.alt_kept |= self.alt;
+            let key = if on.recording { Key::Recorded(combo) } else { Key::Own(combo) };
+            return Verdict { swallow: true, mask: down && !was && self.win, key: (down && !was && !types).then_some(key) };
+        }
         if on.volume && !self.win {
             let k = match v {
                 VK_VOLUME_UP => Some(Key::VolumeUp),
@@ -265,7 +287,6 @@ impl Machine {
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
         }
         if self.win {
-            let ctrl = self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize];
             if !self.alt && ctrl && !self.shift && vk == 0x56 && on.win {
                 self.kept = true;
                 return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(Key::Sound) };
@@ -327,6 +348,21 @@ pub(crate) fn mask_key() -> bool {
 fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: v, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, dwExtraInfo: OURS, ..Default::default() } } }
 }
+/// What is printed on a key, where that is not the same on every keyboard.
+pub fn printed(c: Combo) -> String {
+    let own = c.text();
+    if let Some(arrow) = ["←", "↑", "→", "↓"].get((c.key as usize).wrapping_sub(0x25)) {
+        return c.with(arrow);
+    }
+    if !own.contains("Key") {
+        return own;
+    }
+    let ch = unsafe { MapVirtualKeyW(c.key as u32, MAPVK_VK_TO_CHAR) } & 0xffff;
+    match char::from_u32(ch).filter(|c| !c.is_control()) {
+        Some(ch) => c.with(&ch.to_uppercase().to_string()),
+        None => own,
+    }
+}
 /// Press Ctrl+V for the user.
 pub fn paste() {
     unsafe {
@@ -348,7 +384,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 if k.vkCode == VK_LMENU.0 as u32 {
                     crate::drag::alt(down);
                 }
+                let own = OWN.read().unwrap_or_else(|e| e.into_inner());
                 let on = On {
+                    own: &own,
+                    recording: RECORDING.load(Relaxed),
                     win_only: WIN_ONLY.load(Relaxed),
                     win: WIN.load(Relaxed),
                     alt_tab: ALT_TAB.load(Relaxed),
@@ -439,7 +478,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, deaf: false };
+    const ALL: On = On { own: &[], recording: false, win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
@@ -461,8 +500,37 @@ mod tests {
         }
     }
     #[test]
+    fn combinations_of_ones_own() {
+        let c = |s: &str| Combo::parse(s).unwrap();
+        let own = [c("Ctrl+Alt+T"), c("Win+E")];
+        let on = On { own: &own, ..ALL };
+        const CTRL: u16 = VK_LCONTROL.0;
+        let v = run(&mut Machine::default(), &on, &[(CTRL, true), (ALT, true), (0x54, true), (0x54, true), (0x54, false), (ALT, false), (CTRL, false)]);
+        assert_eq!(v[2], Verdict { swallow: true, mask: false, key: Some(Key::Own(own[0])) });
+        assert!(v[3].swallow && v[3].key.is_none() && v[4].swallow, "holding it does it once");
+        assert!(v[5].mask, "or the menu of the window would open");
+        // Before Windows and before the shell, and without Start afterwards.
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (0x45, true), (0x45, false), (LWIN, false)]);
+        assert_eq!((v[1].key, v[1].swallow, v[3].key), (Some(Key::Own(own[1])), true, None));
+        // One key more is something else, and so is AltGr.
+        let v = run(&mut Machine::default(), &on, &[(CTRL, true), (ALT, true), (VK_LSHIFT.0, true), (0x54, true)]);
+        assert_eq!(v[3], Verdict::default());
+        let v = run(&mut Machine::default(), &on, &[(CTRL, true), (VK_RMENU.0, true), (0x54, true)]);
+        assert_eq!(v[2], Verdict::default());
+    }
+    #[test]
+    fn waiting_for_a_new_one() {
+        let on = On { recording: true, ..ALL };
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (0x56, true), (0x56, false), (LWIN, false)]);
+        assert_eq!((v[1].key, v[1].swallow), (Some(Key::Recorded(Combo::parse("Win+V").unwrap())), true));
+        assert_eq!(v[3].key, None);
+        // Win alone is not one, and does not open anything either.
+        let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, false)]);
+        assert_eq!(v[1], Verdict { swallow: false, mask: true, key: None });
+    }
+    #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
+        let on = On { own: &[], recording: false, win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -511,7 +579,7 @@ mod tests {
     #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false, deaf: false };
+            let on = On { own: &[], recording: false, win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false, deaf: false };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });

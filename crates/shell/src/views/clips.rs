@@ -269,7 +269,6 @@ pub fn tile(ui: &Ui, i: &StashItem, r: Rect, radius: f32) {
 
 /// A closer look at what is selected, and all that can be done with it.
 fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
-    let (st, c) = (ui.st, ui.c);
     ui.card(a);
     let mut a = a.inset(12.0, 12.0);
     let mut row = a.cut_bottom(36.0);
@@ -288,7 +287,11 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     row.cut_right(6.0);
     ui.button(row, None, tr("Paste"), Kind::Primary, Act::Paste(i.id));
     a.cut_bottom(10.0);
-
+    look(ui, i, a);
+}
+/// The thing itself with a few facts under it.
+pub fn look(ui: &mut Ui, i: &StashItem, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
     let mut facts = vec![ago(st, i.at), about(i)];
     if let Some(p) = i.picture.filter(|p| p.bytes > 0) {
         facts.push(bytes(p.bytes));
@@ -358,7 +361,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     }
 }
 /// A picture as large as fits, but a small one is not blown up much.
-fn framed(ui: &Ui, b: &smooth_compose::Bitmap, a: Rect) {
+pub fn framed(ui: &Ui, b: &smooth_compose::Bitmap, a: Rect) {
     let (w, h) = (b.w as f32, b.h as f32);
     let k = (a.w / w).min(a.h / h).min(2.0);
     let r = a.center((w * k).round(), (h * k).round());

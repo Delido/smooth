@@ -21,6 +21,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Marks a file among the wanted pictures that is to be looked into.
+pub const PEEK: &str = "peek:";
+
 /// Something that can be shown in a piece of glass.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
@@ -146,6 +149,8 @@ pub enum Field {
     /// A setting of an add-on, by their numbers, and one that is not shown.
     Addon(u8, u8),
     Secret(u8, u8),
+    /// The search for something that gets a shortcut.
+    Keys,
 }
 impl Field {
     pub fn secret(self) -> bool {
@@ -270,6 +275,14 @@ pub enum Act {
     Run(String, Vec<String>),
     /// Have the script of an add-on do something.
     Again(String, String),
+    /// Switch an add-on on or off.
+    Addon(String, bool),
+    /// The page of one add-on, or of all.
+    AddonPage(Option<String>),
+    /// Ask it whether it works.
+    AddonCheck(String),
+    /// Wait for the keys that are to stand for this, or no longer.
+    Shortcut(String),
     /// Show where add-ons of the user go.
     AddonFolder,
     /// Put the window that was in front there.
@@ -611,6 +624,8 @@ pub struct State {
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
+    /// Looks into files that were found, by their paths; empty while on the way.
+    pub peeks: RefCell<HashMap<String, Option<Rc<os::peek::Peek>>>>,
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
@@ -669,6 +684,13 @@ pub struct State {
     /// Folders that are none, and why.
     pub addons_broken: Vec<(String, String)>,
     pub asked: Asked,
+    /// The one whose page is open in the settings.
+    pub addon_open: Option<String>,
+    /// One that was asked whether it works, and how many things it had to say.
+    pub checked: Option<(String, Option<Result<usize, String>>)>,
+    /// What the next keys are to stand for, and why the last ones were not good.
+    pub recording: Option<String>,
+    pub refused: Option<smooth_core::combo::No>,
     /// The computer is kept awake: until when, in local time.
     pub awake: Option<Option<i64>>,
     pub timer: Option<Timer>,
@@ -721,6 +743,7 @@ impl State {
             shortcuts: vec![],
             icons: Default::default(),
             wanted: Default::default(),
+            peeks: Default::default(),
             track: None,
             players: vec![],
             cover: None,
@@ -769,6 +792,10 @@ impl State {
             addons: vec![],
             addons_broken: vec![],
             asked: Asked::default(),
+            addon_open: None,
+            checked: None,
+            recording: None,
+            refused: None,
             awake: None,
             timer: None,
             tab: Tab::Stash,
@@ -825,6 +852,16 @@ impl State {
             Some(i) => i.clone(),
             None => {
                 self.wanted.borrow_mut().insert(key.to_string());
+                None
+            }
+        }
+    }
+    /// What is in a file, or nothing yet; it is asked for like a picture.
+    pub fn peek(&self, path: &str) -> Option<Rc<os::peek::Peek>> {
+        match self.peeks.borrow().get(path) {
+            Some(p) => p.clone(),
+            None => {
+                self.wanted.borrow_mut().insert(format!("{PEEK}{path}"));
                 None
             }
         }

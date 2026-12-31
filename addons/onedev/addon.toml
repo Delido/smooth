@@ -12,3 +12,4 @@ hint = "https://onedev.example.com"
 key = "token"
 name = "Access token"
 secret = true
+link = "{server}/~my/access-tokens"

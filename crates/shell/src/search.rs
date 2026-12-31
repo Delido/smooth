@@ -46,6 +46,7 @@ fn owned(more: Vec<(char, &'static str, Act)>) -> Vec<(char, String, Act)> {
 pub fn menu_of(h: &Hit, at: usize) -> Menu {
     match (&h.act, &h.icon) {
         (Act::Launch(id), _) => Menu::StartApp(id.clone()),
+        (Act::Paste(id), _) => Menu::Stash(*id),
         (_, IconRef::File(p)) => Menu::File(p.clone()),
         _ => Menu::Hit(at),
     }
@@ -181,6 +182,55 @@ fn page_hit((name, url, glyph): &(&'static str, &'static str, char)) -> Hit {
     h.key = format!("page:{url}");
     h
 }
+/// A folder in the editor that knows it.
+fn project(st: &State, app: &str, f: &smooth_core::folders::Folder) -> Hit {
+    let mut h = hit(&f.name, f.path.as_deref().unwrap_or(&f.uri), IconRef::App(app.into()), &st.app_name(app), Act::Folder(app.into(), f.args()), 0);
+    if let Some(p) = &f.path {
+        h.more = owned(vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone())), (g::COPY, tr("Copy the path"), Act::Copy(p.clone()))]);
+    }
+    h.key = format!("project:{app}:{}", f.uri);
+    h
+}
+/// Something that was copied.
+fn clip_hit(i: &smooth_core::stash::StashItem, score: i32) -> Hit {
+    use crate::views::clips::{about, title};
+    use smooth_core::stash::StashKind;
+    let icon = match (&i.kind, i.face()) {
+        // Not a file, which it would be taken for one of those from the disk.
+        (_, Some(p)) => IconRef::App(format!("preview:{p}")),
+        (StashKind::Files(f), _) => IconRef::App(f.first().cloned().unwrap_or_default()),
+        _ => IconRef::Glyph(g::PASTE),
+    };
+    let mut h = hit(&title(i), &about(i), icon, tr("Clipboard"), Act::Paste(i.id), score);
+    h.verb = tr("Paste").into();
+    h.more = vec![(g::COPY, tr("Copy").into(), Act::StashCopy(i.id))];
+    h
+}
+/// All that is remembered by a key, except apps, which are many.
+fn known(st: &State) -> impl Iterator<Item = (String, Hit)> + '_ {
+    let words = words(st).into_iter();
+    let commands = commands(st).into_iter().map(|(n, h)| (n.to_string(), h));
+    words.chain(layouts(st).map(|h| (h.title.clone(), h))).chain(commands).chain(PAGES.iter().map(|p| (p.0.to_string(), page_hit(p)))).filter(|(_, h)| !h.key.is_empty())
+}
+/// What a shortcut stands for.
+pub fn by_key(st: &State, key: &str) -> Option<Hit> {
+    match key.split_once(':')? {
+        ("app", id) => Some(app_hit(st, id, 0)),
+        ("project", _) => st.projects.iter().map(|(app, f)| project(st, app, f)).find(|h| h.key == key),
+        _ => known(st).map(|k| k.1).find(|h| h.key == key),
+    }
+}
+/// What can get a shortcut, the best first.
+pub fn assignable(st: &State, q: &str) -> Vec<Hit> {
+    if q.is_empty() {
+        return known(st).map(|k| k.1).collect();
+    }
+    let apps = st.apps.iter().filter_map(|a| Some(app_hit(st, &a.id, search::score(q, &a.name)?)));
+    let rest = known(st).filter_map(|(name, h)| Some(Hit { score: search::score(q, &h.title).max(search::score(q, &name))?, ..h }));
+    let mut v: Vec<Hit> = apps.chain(rest).collect();
+    sort(&mut v);
+    v
+}
 fn layouts(st: &State) -> impl Iterator<Item = Hit> + '_ {
     st.arrangements.iter().map(|a| {
         let mut h = hit(&a.name, tr("Put the windows back"), IconRef::Glyph(g::WINDOW), tr("Window layout"), Act::Arrange(a.name.clone()), 0);
@@ -221,7 +271,7 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
     let items = match items {
         Ok(v) => v,
         Err(e) => {
-            let mut h = hit(text(e), &a.is.name, IconRef::Glyph(g::INFO), tr("Add-on"), Act::Open(What::Settings(Page::Addons)), 0);
+            let mut h = hit(text(e), &a.is.name, IconRef::Glyph(g::INFO), tr("Add-on"), Act::AddonPage(Some(a.id.clone())), 0);
             h.verb = tr("Settings").into();
             return vec![h];
         }
@@ -258,6 +308,8 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
     v
 }
 
+/// So many copied things are enough; the clipboard has a list of its own.
+const CLIPS: usize = 5;
 /// Everything that can be answered at once. Files arrive later, from `file_hit`, and so does what add-ons say.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
     if let Some((a, rest)) = addons::meant(st, query) {
@@ -337,13 +389,8 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     // The same folder may be known to two editors, and somebody has only those that are installed.
     for (app, f) in st.projects.iter().filter(|(app, _)| st.app(app).is_some()) {
-        let mut h = hit(&f.name, f.path.as_deref().unwrap_or(&f.uri), IconRef::App(app.clone()), &st.app_name(app), Act::Folder(app.clone(), f.args()), 0);
-        if let Some(p) = &f.path {
-            h.more = owned(vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone())), (g::COPY, tr("Copy the path"), Act::Copy(p.clone()))]);
-        }
-        h.key = format!("project:{app}:{}", f.uri);
         let s = search::score(q, &f.name);
-        add(h, s, 15);
+        add(project(st, app, f), s, 15);
     }
     for p in PAGES {
         let h = page_hit(p);
@@ -357,17 +404,15 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
                 v.push(hit(&w.title, &st.app_name(&id), IconRef::App(id), tr("Open window"), Act::Window(w.hwnd), s - 70));
             }
         }
-        // What was kept for good is there to be used again.
-        for i in st.stash.items.iter().filter(|i| i.pinned) {
-            if let smooth_core::stash::StashKind::Text(t) = &i.kind {
-                let start: String = t.chars().take(200).collect();
-                if let Some(s) = search::score(q, &start).filter(|s| *s > 100) {
-                    let mut h = hit(&crate::views::clips::title(i), "", IconRef::Glyph(g::PASTE), tr("Clipboard"), Act::Paste(i.id), s - 60);
-                    h.verb = tr("Paste").into();
-                    h.more = vec![(g::COPY, tr("Copy").into(), Act::StashCopy(i.id))];
-                    v.push(h);
-                }
-            }
+        // What was kept for good is there to be used again. The rest stands below the files. Codes stay where they are.
+        use smooth_core::stash::StashKind;
+        let found = st.stash.find(q, Default::default()).into_iter().filter_map(|id| st.stash.get(id)).filter(|i| !matches!(i.kind, StashKind::Code { .. }));
+        for (n, i) in found.take(CLIPS).enumerate() {
+            let strong = match &i.kind {
+                StashKind::Text(t) if i.pinned => search::score(q, &t.chars().take(200).collect::<String>()).filter(|s| *s > 100).map(|s| s - 60),
+                _ => None,
+            };
+            v.push(clip_hit(i, strong.unwrap_or(55 - n as i32)));
         }
     }
     if let Some(u) = search::as_url(q) {
@@ -485,7 +530,7 @@ mod tests {
         assert!(h.verb == "Connect" && h.more.len() == 1 && matches!(&h.act, Act::Run(p, a) if p == "wt.exe" && a[1] == "mail"));
         assert!(results(&st, "backup").iter().any(|h| matches!(&h.act, Act::Ask(t) if t == "ssh backup")));
         st.asked.got = Some(Err("401".into()));
-        assert!(matches!(results(&st, "ssh ")[0].act, Act::Open(What::Settings(Page::Addons))));
+        assert!(matches!(&results(&st, "ssh ")[0].act, Act::AddonPage(Some(id)) if id == "ssh"));
     }
     #[test]
     fn folders_of_the_editor_and_commands_for_the_shell() {
@@ -499,6 +544,35 @@ mod tests {
         let v = results(&st, "> echo \"a b\"");
         assert!(v.len() == 1 && matches!(&v[0].act, Act::Run(p, a) if p == "powershell.exe" && a.last().unwrap() == "echo \"a b\""));
         assert!(results(&st, ">").is_empty());
+    }
+    #[test]
+    fn a_shortcut_finds_what_it_is_for() {
+        let mut st = state();
+        let found = |st: &State, q: &str| assignable(st, q).into_iter().next().unwrap();
+        // Whatever can get one is found again by its key.
+        for q in ["", "notepad", "left", "clipb", "bluetooth"] {
+            for h in assignable(&st, q) {
+                assert_eq!(by_key(&st, &h.key).map(|x| x.title), Some(h.title));
+            }
+        }
+        assert_eq!((found(&st, "notepad").key, found(&st, "clipb").key), ("app:notepad".into(), "command:Clipboard".into()));
+        assert!(!assignable(&st, "").iter().any(|h| matches!(h.act, Act::Session(Session::ShutDown))), "too easily pressed by accident");
+        assert!(by_key(&st, "addon:gone").is_none() && by_key(&st, "").is_none());
+        st.projects = smooth_core::folders::read(r#"{"entries":[{"folderUri":"file:///c%3A/a/leisten"}]}"#).into_iter().map(|f| ("x".to_string(), f)).collect();
+        let key = project(&st, "x", &st.projects[0].1).key;
+        assert!(by_key(&st, &key).is_some());
+    }
+    #[test]
+    fn what_was_copied_is_found() {
+        use smooth_core::stash::StashKind;
+        let mut st = state();
+        st.stash.push(StashKind::Text("the harbour office opens at eight".into()), 1, None);
+        st.stash.push(StashKind::Image(r"C:\x\a.png".into()), 2, None);
+        st.stash.push(StashKind::Code { code: "123456".into(), from: "harbour".into() }, 3, None);
+        let clips = |q: &str| results(&st, q).iter().filter(|h| matches!(h.act, Act::Paste(_))).count();
+        assert_eq!((clips("harbour"), clips("picture"), clips("ha"), clips("123456")), (1, 1, 0, 0));
+        let h = results(&st, "harbour").into_iter().find(|h| matches!(h.act, Act::Paste(_))).unwrap();
+        assert!(matches!(menu_of(&h, 0), Menu::Stash(_)));
     }
     #[test]
     fn a_page_of_ones_own() {

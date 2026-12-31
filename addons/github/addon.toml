@@ -8,3 +8,5 @@ key = "token"
 name = "Access token"
 hint = "gh auth token"
 secret = true
+optional = true
+link = "https://github.com/settings/tokens"

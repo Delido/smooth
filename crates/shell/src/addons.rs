@@ -73,6 +73,10 @@ fn read(dir: &Path) -> Vec<Result<Addon, (String, String)>> {
 pub fn key(id: &str, setting: &str) -> String {
     format!("{id}.{setting}")
 }
+/// Whether something has to be filled in before it can work.
+pub fn missing(st: &State, a: &Addon) -> bool {
+    a.is.settings.iter().any(|s| !s.optional && !st.cfg.addons.values.contains_key(&key(&a.id, &s.key)))
+}
 /// The add-ons that are switched on.
 pub fn on(st: &State) -> impl Iterator<Item = &Addon> {
     st.addons.iter().filter(|a| st.cfg.addons.on.contains(&a.id))
@@ -165,16 +169,16 @@ impl App {
         (s.id, s.query, s.fresh, s.busy) = (a.id.clone(), query.clone(), true, true);
         let turn = s.turn;
         self.dirty |= topic::SEARCH;
-        self.send_addon(a, query, String::new(), Some(turn));
+        self.send_addon(a, query, String::new(), true, move |r| Msg::Addon(Some(turn), r));
     }
-    fn send_addon(&mut self, a: Addon, query: String, act: String, turn: Option<u64>) {
+    fn send_addon(&mut self, a: Addon, query: String, act: String, replaces: bool, then: impl FnOnce(Result<Answer, String>) -> Msg + Send + 'static) {
         let values: BTreeMap<String, String> = a.is.settings.iter().filter_map(|s| Some((s.key.clone(), self.st.cfg.addons.values.get(&key(&a.id, &s.key))?.clone()))).collect();
         let link = self.link.clone();
         util::thread("add-on", move || {
             let hidden = |k: &str| a.is.settings.iter().any(|s| s.key == *k && s.secret);
             let values = values.into_iter().filter_map(|(k, v)| if hidden(&k) { secret::show(&v).map(|v| (k, v)) } else { Some((k, v)) }).collect();
             let q = addons::question(&query, &act, language_code(), &values);
-            link.send(Msg::Addon(turn, run(&a, &q, turn.is_some())));
+            link.send(then(run(&a, &q, replaces)));
         });
     }
     /// Something of an add-on was chosen that its script does itself.
@@ -182,8 +186,16 @@ impl App {
         let a = on(&self.st).find(|a| a.id == id).cloned();
         if let Some(a) = a {
             self.close(true);
-            self.send_addon(a, String::new(), words, None);
+            self.send_addon(a, String::new(), words, false, |r| Msg::Addon(None, r));
         }
+    }
+    /// Ask it for nothing in particular, only to see whether it answers.
+    pub fn check_addon(&mut self, id: &str) {
+        let Some(a) = self.st.addons.iter().find(|a| a.id == id).cloned() else { return };
+        self.st.checked = Some((id.into(), None));
+        self.dirty |= topic::VIEW;
+        let id = id.to_string();
+        self.send_addon(a, String::new(), String::new(), false, |r| Msg::AddonChecked(id, r.map(|a| a.items.len())));
     }
     pub fn addon_said(&mut self, turn: Option<u64>, r: Result<Answer, String>) {
         let Some(turn) = turn else {

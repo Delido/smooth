@@ -40,6 +40,14 @@ fn folders(st: &State, id: &str) -> Vec<Option<Item>> {
         all => std::iter::once(Some(head)).chain(all.iter().zip(labels).map(line)).chain([None]).collect(),
     }
 }
+/// To give something a shortcut, or another one.
+fn shortcut(st: &State, key: &str) -> Option<Item> {
+    let label = match smooth_core::combo::of(&st.cfg.keys, key) {
+        Some(c) => format!("{}: {}", tr("Shortcut"), smooth_platform::keys::printed(c)),
+        None => tr("Assign a shortcut…").into(),
+    };
+    Some(Item { glyph: g::KEYBOARD, label, act: Act::Shortcut(key.into()), bad: false })
+}
 fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
@@ -84,6 +92,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            v.push(shortcut(st, &format!("app:{id}")));
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
@@ -105,6 +114,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             v.extend(h.more.iter().map(|(glyph, label, act)| Some(Item { glyph: *glyph, label: label.clone(), act: act.clone(), bad: *glyph == g::DELETE })));
+            if !h.key.is_empty() {
+                v.extend([None, shortcut(st, &h.key)]);
+            }
             v
         }
         Menu::Bar => {

@@ -165,7 +165,7 @@ pub fn key(st: &State, w: &What) -> Key {
         // The results are chrome, not a list, and the panel changes size: a page change.
         What::Start => (if st.cfg.search.start == smooth_core::config::Start::List { "start".into() } else { format!("start{}", st.draft(Field::Search).is_empty()) }, String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
-        What::Settings(p) => ("settings".into(), format!("{p:?}")),
+        What::Settings(p) => ("settings".into(), format!("{p:?}{:?}", st.addon_open.as_ref().filter(|_| *p == Page::Addons))),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }

@@ -49,6 +49,12 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
+                if matches!(w, What::Settings(_)) {
+                    // The page as it begins.
+                    self.record(None);
+                    (self.st.addon_open, self.st.checked) = (None, None);
+                    self.st.drafts.remove(&Field::Keys);
+                }
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
@@ -310,6 +316,40 @@ impl App {
                     util::run(&program, &smooth_core::addons::line(&args), false);
                 });
             }
+            Act::Addon(id, on) => {
+                self.set(|c| {
+                    c.addons.on.retain(|x| *x != id);
+                    if on {
+                        c.addons.on.push(id.clone());
+                    }
+                });
+                // It cannot do anything yet, so go where that changes.
+                if on && self.st.addons.iter().any(|a| a.id == id && crate::addons::missing(&self.st, a)) {
+                    self.act(Act::AddonPage(Some(id)), at);
+                }
+            }
+            Act::AddonPage(id) => {
+                self.set_field(None);
+                self.record(None);
+                (self.st.addon_open, self.st.checked) = (id, None);
+                let page = What::Settings(Page::Addons);
+                if self.panel() != Some(&page) {
+                    self.open(page, Some(at.monitor), None);
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Act::AddonCheck(id) => {
+                self.set_field(None);
+                self.check_addon(&id);
+            }
+            Act::Shortcut(what) => {
+                self.set_field(None);
+                let again = self.st.recording.as_ref() == Some(&what);
+                if !matches!(self.panel(), Some(What::Settings(Page::Keys | Page::Addons))) {
+                    self.act(Act::Open(What::Settings(Page::Keys)), at);
+                }
+                self.record((!again).then_some(what));
+            }
             Act::AddonFolder => {
                 let _ = std::fs::create_dir_all(crate::addons::folder());
                 self.act(Act::Url(crate::addons::folder().to_string_lossy().into_owned()), at);
@@ -504,7 +544,7 @@ impl App {
     }
 
     /// Remember that this was chosen in the search.
-    fn learn(&mut self, key: &str) {
+    pub fn learn(&mut self, key: &str) {
         if self.st.cfg.search.learn && !key.is_empty() {
             self.st.habits.add(key, util::now());
             self.unsaved.habits = true;
@@ -617,7 +657,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Keys => {}
             Field::Programs => self.after(Tick::Packages, 0),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();

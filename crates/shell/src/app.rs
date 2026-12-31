@@ -522,6 +522,11 @@ impl App {
             self.thin_out();
         }
         for k in wanted {
+            if let Some(p) = k.strip_prefix(PEEK) {
+                self.st.peeks.borrow_mut().insert(p.into(), None);
+                jobs::peek(&self.link, p.into());
+                continue;
+            }
             // Remember that it is on its way, or it would be asked for with every repaint.
             if self.st.icons.borrow_mut().insert(k.clone(), None).is_none() {
                 let window = self.st.tasks.iter().find(|t| t.id == k).and_then(|t| t.windows.first().copied());
@@ -1180,6 +1185,16 @@ impl App {
                     self.dirty |= topic::SEARCH;
                 }
             }
+            Msg::Peek(path, p) => {
+                st.peeks.borrow_mut().insert(path, p.map(Rc::new));
+                self.dirty |= topic::SEARCH;
+            }
+            Msg::AddonChecked(id, r) => {
+                if st.checked.as_ref().is_some_and(|c| c.0 == id) {
+                    st.checked = Some((id, Some(r)));
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Msg::Addons(own, shipped) => self.found_addons(own, shipped),
             Msg::Addon(turn, r) => self.addon_said(turn, r),
             Msg::Weather(w) => match w {
@@ -1413,12 +1428,24 @@ impl App {
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         // A game that fills the screen has the mouse to itself.
         let drag = if on && !self.playing { g.alt_drag } else { Drag::Off };
-        if win_only || alt_tab || drag != Drag::Off || on && (g.win_key || g.media_keys || clips) {
+        let own: Vec<_> = if self.game { vec![] } else { self.st.cfg.keys.keys().filter_map(|k| smooth_core::combo::Combo::parse(k)).collect() };
+        let ours = !own.is_empty() || self.st.recording.is_some();
+        *keys::OWN.write().unwrap_or_else(|e| e.into_inner()) = own;
+        keys::RECORDING.store(self.st.recording.is_some(), Relaxed);
+        if ours || win_only || alt_tab || drag != Drag::Off || on && (g.win_key || g.media_keys || clips) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
         }
         drag::set(drag);
+    }
+    /// Wait for the keys that are to stand for this from now on, or no longer.
+    pub fn record(&mut self, what: Option<String>) {
+        if self.st.recording != what {
+            (self.st.recording, self.st.refused) = (what, None);
+            self.take_keys();
+            self.dirty |= topic::VIEW;
+        }
     }
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
@@ -1753,7 +1780,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Readings => self.st.cfg.bar.joined().map_or(Island::Cpu, |v| v[0]),
-            What::Day | What::Weather | What::Quick(_) => Island::Status,
+            What::Day | What::Clips | What::Weather | What::Quick(_) => Island::Status,
             What::Start | What::Windows(_) => Island::Apps,
             What::Programs => Island::Programs,
             What::Share => Island::Share,
@@ -1767,6 +1794,8 @@ impl App {
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
             let bar = [island, Island::Pill, Island::Apps].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;
+            // The clock is what opens the other things behind it.
+            let target = if what == What::Clips { &What::Day } else { target };
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -1830,6 +1859,7 @@ impl App {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 self.stale_addon();
+                self.st.peeks.borrow_mut().clear();
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, ""), 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
@@ -1898,6 +1928,7 @@ impl App {
         }
         self.commit_field();
         self.set_field(None);
+        self.record(None);
         self.forget_password();
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
@@ -2381,6 +2412,9 @@ impl App {
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
+        }
+        if was.keys != now.keys {
+            self.take_keys();
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();

@@ -14,8 +14,10 @@ key = "token"
 name = "Access token"
 hint = "user@pam!name=…"
 secret = true
+link = "{server}"
 
 [[settings]]
 key = "certificate"
 name = "Fingerprint of the certificate"
 hint = "SHA-256"
+optional = true

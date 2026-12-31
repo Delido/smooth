@@ -12,3 +12,4 @@ hint = "https://paperless.example.com"
 key = "token"
 name = "Access token"
 secret = true
+link = "{server}"
