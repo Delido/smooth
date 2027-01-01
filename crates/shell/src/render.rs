@@ -139,6 +139,34 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Start
         }
+        "settings-ask" => {
+            use smooth_core::talk::Local;
+            (st.cfg.ai.ask, st.cfg.ai.by) = (true, smooth_core::config::Answers::Auto);
+            let one = |name: &str, size: u64, ready| Local { name: name.into(), size: size << 30, ready };
+            st.models = Some(Ok(vec![one("gemma3:12b", 8, true), one("llama3.1:8b", 5, false)]));
+            What::Settings(Page::Ai)
+        }
+        "talk-empty" | "talk-tasks" | "talk" | "talk-wrong" => {
+            use smooth_core::talk::{Turn, Wrong};
+            st.cfg.ai.ask = true;
+            st.field = Some(Field::Search);
+            st.drafts.insert(Field::Search, TextBox::new("? "));
+            if name == "talk-tasks" {
+                st.talk.about = "Hi Anna, could we meet next week? On tuesday I am not there but wednesday would be possible.".into();
+            }
+            if name.len() < 5 || name == "talk-wrong" {
+                let turn = |q: &str, a: &str| Turn { title: q.into(), asked: q.into(), said: a.into() };
+                let blue = "Sunlight holds all colours. The air scatters the short, blue waves far more than the long, red ones, so blue light reaches the eye from every direction.";
+                st.talk.turns = vec![
+                    turn("Why is the sky blue?", blue),
+                    turn("And red in the evening?", "Then the light comes in low and travels through much more air. Most of the blue is scattered away before it arrives, and the red is left."),
+                ];
+                st.talk.from = "Claude".into();
+                st.talk.wrong = (name == "talk-wrong").then_some(Wrong::SignedOut);
+            }
+            (st.results, st.selected) = (crate::search::results(st, "? "), 0);
+            What::Start
+        }
         "start" | "start-tiles" | "start-menu" | "start-addon" => {
             if name == "start-tiles" {
                 st.cfg.search.start = smooth_core::config::Start::Tiles;

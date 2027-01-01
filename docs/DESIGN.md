@@ -348,6 +348,20 @@ of others runs in Smooth itself. It is started only when its word is in the sear
 the standard input because a command line can be read by every other program. Secrets are kept with DPAPI in `config.toml`, never in plain text.
 What an answer may do is a short list: open, copy, run, ask again. It happens only when the user chooses it.
 
+## Questions to an AI
+
+`core/talk.rs` decides what is said and understands what comes back; `shell/talk.rs` starts a program for each question and ends it. Nothing runs in between,
+and the conversation is only in memory.
+
+- **Claude** is asked through the unchanged Claude Code (`claude -p`), which has the account; Smooth has no sign-in of its own and may not have one. It is started without
+  tools, settings, add-ons and a memory. Even so it puts the contents of a file in the place of an `@name`, whoever wrote that, so an invisible sign
+  is put behind every `@`. `ANTHROPIC_API_KEY` is taken away from it, or it would be used in place of the subscription.
+- **Ollama** is asked through the `curl.exe` of Windows, because `web.rs` refuses unencrypted addresses. Address, key and question go to its standard input, not on the command line, where any
+  program could read them. `/api` is tried first, then `/ollama/api`, which is where Open WebUI passes it on. A changed address forgets the key.
+- Its tools are the calendar with the to-dos, and a search in each add-on. Of what an add-on answers it gets the lines and never the deeds, so nothing can be switched or opened by a model, whatever a
+  document it found tells it to do.
+- Selected text is fetched with Ctrl+Insert: Ctrl+C would end what runs in a terminal when nothing is selected.
+
 ## Alt and the mouse
 
 A hook for the mouse sees every movement, up to a thousand a second, so it is there only while the left Alt key is held; the hook for the keyboard says

@@ -3,6 +3,22 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.18.0
+
+### New
+
+- Ask an AI in Start: type `?` and a question, such as `? why is the sky blue`. The answer appears right there while it is written, and you can ask on. Off until you
+  switch it on under Settings → AI.
+- Do something with text you selected in any program: improve, correct, translate, shorten, summarise or explain it, or type what you want. The result can be
+  pasted in its place. Give *Ask the AI about the selected text* a shortcut under Settings → Shortcuts.
+- Claude answers through Claude Code, with the account you are signed in with there, so a subscription is enough. Or Ollama does, on your own computer or server, also behind
+  Open WebUI. On *Automatic*, Ollama steps in when Claude cannot answer, for instance because a limit is used up.
+- If you allow it, Ollama looks into your calendar, your to-dos and the add-ons that are switched on before it answers. It only reads.
+
+### Changed
+
+- The page *AI limits* in the settings is now called *AI*.
+
 ## 0.17.0
 
 ### Changed

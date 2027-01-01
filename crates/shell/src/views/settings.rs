@@ -30,7 +30,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Addons => (g::PUZZLE, tr("Add-ons")),
         Page::Alerts => (g::BELL, tr("Notifications")),
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
-        Page::Ai => (g::BOLT, tr("AI limits")),
+        Page::Ai => (g::BOLT, tr("AI")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
         Page::Packages => (g::PACKAGE, tr("Programs")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
@@ -476,6 +476,36 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
         Page::Ai => {
+            l.section(tr("Ask the AI"));
+            l.toggle(tr("Ask in Start"), tr("Begin with a question mark: ? Why is the sky blue"), cfg.ai.ask, |c| c.ai.ask ^= true);
+            if cfg.ai.ask {
+                l.pick(
+                    tr("Who answers"),
+                    tr("Automatic: Claude, and Ollama when Claude cannot"),
+                    picks!(cfg.ai.by, ai.by; "Claude" => Answers::Claude, "Ollama" => Answers::Ollama, tr("Automatic") => Answers::Auto),
+                );
+                if cfg.ai.by != Answers::Ollama && crate::talk::program().is_none() {
+                    l.button(tr("Claude Code is not on this PC"), tr("It is needed for this, and has to be signed in"), tr("Open"), Act::Url("https://code.claude.com/docs/en/setup".into()));
+                }
+                if cfg.ai.by != Answers::Ollama {
+                    l.pick(
+                        tr("Model of Claude"),
+                        tr("Haiku is the quickest, Opus the most thorough"),
+                        picks!(cfg.ai.model, ai.model; "Haiku" => Model::Haiku, "Sonnet" => Model::Sonnet, "Opus" => Model::Opus),
+                    );
+                }
+                if cfg.ai.by != Answers::Claude {
+                    l.field(tr("Address of Ollama"), tr("Empty if it runs on this PC"), Field::Ollama, "http://localhost:11434");
+                    l.field(tr("API key"), tr("Only for Open WebUI or a server that asks for one"), Field::OllamaKey, if cfg.ai.ollama_key.is_empty() { "" } else { "••••••••" });
+                    if !cfg.ai.ollama_key.is_empty() {
+                        l.button(tr("A key is saved"), "", tr("Remove"), Act::Set(Rc::new(|c| c.ai.ollama_key.clear())));
+                    }
+                    models(l);
+                    l.toggle(tr("Ollama may look things up"), tr("In your calendar, to-dos and the add-ons that are switched on. It only reads"), cfg.ai.looks, |c| c.ai.looks ^= true);
+                }
+                l.button(tr("Ask the AI about the selected text"), tr("Improve, translate or explain it, from any program"), tr("Shortcuts"), Act::Open(What::Settings(Page::Keys)));
+            }
+            l.note(tr(TALKS));
             l.section(tr("Where the numbers come from"));
             match st.found.t3 {
                 Some(n) => {
@@ -600,6 +630,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("What goes online"));
             l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
             l.note(tr(ASKED));
+            l.note(tr(TALKS));
             l.note(tr("Add-ons ask the servers you enter for them, and only while you search with them."));
             l.note(tr("While the island for sharing files is on the bar, others in your network see your name and can ask to send you something. Files go straight from one computer to the other, encrypted."));
             for k in st.share.known.iter().filter(|k| k.trusted) {
@@ -628,6 +659,28 @@ fn rows(l: &mut List, p: Page) {
 }
 
 const ASKED: &str = "The list of programs asks the sources that are switched on, such as winget, npm or the PowerShell Gallery, when you open it or search in it, and every three hours while its island is on the bar.";
+
+const TALKS: &str = "Questions go to Claude Code on this PC, which sends them to Anthropic with the account you are signed in with there; they count towards its limits. Ollama answers on your own computer or server. Neither gets access to files or programs.";
+/// What Ollama has, to choose from.
+fn models(l: &mut List) {
+    let st = l.ui.st;
+    let now = &st.cfg.ai.ollama_model;
+    let all = match &st.models {
+        None => return l.note(tr("Looking around…")),
+        Some(Err(e)) => return l.note(&crate::talk::what_is_wrong(e)),
+        Some(Ok(v)) if v.is_empty() => return l.note(tr("Ollama has no model yet")),
+        Some(Ok(v)) => v,
+    };
+    let mut line = |name: &str, sub: &str, id: String| {
+        let verb = if *now == id { tr("Chosen") } else { tr("Choose") };
+        l.button(name, sub, verb, Act::Set(Rc::new(move |c| c.ai.ollama_model = id.clone())));
+    };
+    let best = smooth_core::talk::choose(all, "").map_or("", |m| m.name.as_str());
+    line(tr("Best model"), best, String::new());
+    for m in all.iter().take(12) {
+        line(&m.name, &bytes(m.size), m.name.clone());
+    }
+}
 
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;

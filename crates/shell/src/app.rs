@@ -52,6 +52,10 @@ pub enum Tick {
     Passing,
     /// Put what was chosen where the user was writing.
     Paste,
+    /// Get what is selected in another window.
+    Fetch,
+    /// An answer takes too long.
+    Talk,
     /// The picture of a screenshot reaches the pill.
     Land,
     /// What is being dragged hangs straight again.
@@ -237,6 +241,7 @@ pub struct App {
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
+    pub fetching: Option<crate::talk::Fetching>,
     pub flight: Option<crate::clips::Flight>,
     pub shots: smooth_core::stash::ShotOffers,
     /// What Windows shows the volume in, and whether the pill does it instead.
@@ -357,6 +362,7 @@ impl App {
             starting: vec![],
             switch_all: vec![],
             pasting: None,
+            fetching: None,
             flight: None,
             shots: Default::default(),
             bubble: Default::default(),
@@ -647,6 +653,8 @@ impl App {
                 self.dirty |= topic::PILL | topic::NOTES;
             }
             Tick::Paste => self.go_on_pasting(),
+            Tick::Fetch => self.go_on_fetching(),
+            Tick::Talk => self.talk_is_slow(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
             Tick::Windows => {
@@ -692,7 +700,7 @@ impl App {
             }
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
-                if self.st.cfg.search.files && crate::addons::meant(&self.st, self.st.draft(Field::Search)).is_none() && q.chars().count() >= 2 {
+                if self.st.cfg.search.files && crate::search::is_plain(&self.st, self.st.draft(Field::Search)) && q.chars().count() >= 2 {
                     jobs::files(&self.link, q);
                 }
             }
@@ -1197,6 +1205,11 @@ impl App {
                 }
             }
             Msg::Addons(own, shipped) => self.found_addons(own, shipped),
+            Msg::Talk(turn, h) => self.talk_said(turn, h),
+            Msg::Models(v) => {
+                self.st.models = Some(v);
+                self.dirty |= topic::VIEW;
+            }
             Msg::Addon(turn, r) => self.addon_said(turn, r),
             Msg::Weather(w) => match w {
                 Some(w) => {
@@ -1863,6 +1876,7 @@ impl App {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 self.stale_addon();
+                self.stale_talk();
                 self.st.peeks.borrow_mut().clear();
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, ""), 0);
                 self.set_field(Some(Field::Search));
@@ -1910,15 +1924,23 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Ollama, &c.ai.ollama), (Field::OllamaKey, &String::new())] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
+                self.look_for_models();
                 self.fill_addon_fields();
                 crate::addons::look(&self.link);
             }
             _ => {}
+        }
+    }
+    /// Which ones Ollama has, for the page where one is chosen.
+    fn look_for_models(&mut self) {
+        let ai = &self.st.cfg.ai;
+        if ai.ask && ai.by != smooth_core::config::Answers::Claude && matches!(self.panel(), Some(What::Settings(Page::Ai))) {
+            crate::talk::look_for_models(&self.link, ai);
         }
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
@@ -2439,6 +2461,10 @@ impl App {
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
+        }
+        if (was.ai.ask, was.ai.by, &was.ai.ollama, &was.ai.ollama_key) != (now.ai.ask, now.ai.by, &now.ai.ollama, &now.ai.ollama_key) {
+            self.st.models = None;
+            self.look_for_models();
         }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);

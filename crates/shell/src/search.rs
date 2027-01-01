@@ -1,6 +1,7 @@
 //! What typing in Start finds.
 use crate::addons;
 use crate::state::*;
+use crate::talk;
 use crate::ui::g;
 use smooth_core::config::Start;
 use smooth_core::grab::Part;
@@ -143,6 +144,13 @@ fn commands(st: &State) -> Vec<(&'static str, Hit)> {
         })
         .collect();
     v.insert(1, ("Keep awake", awake(st, None)));
+    if st.cfg.ai.ask {
+        for (name, act) in [("Ask the AI about the selected text", Act::Talk(Say::Selection)), ("Ask the AI", Act::Ask("? ".into()))] {
+            let mut h = hit(tr(name), smooth_core::APP, IconRef::Glyph(g::BOLT), tr("Command"), act, 0);
+            h.key = format!("command:{name}");
+            v.insert(1, (name, h));
+        }
+    }
     v.extend(Part::ALL.into_iter().map(|(part, name)| {
         let mut h = hit(tr(name), "", IconRef::Glyph(g::WINDOW), tr("Window"), Act::Tile(part), 0);
         h.key = format!("window:{name}");
@@ -260,6 +268,38 @@ fn home(st: &State) -> Vec<Hit> {
         .chain(under(tr("All apps"), apps))
         .collect()
 }
+/// Whether what is typed is looked for everywhere, and not meant for somebody in particular.
+pub fn is_plain(st: &State, typed: &str) -> bool {
+    addons::meant(st, typed).is_none() && talk::meant(st, typed).is_none()
+}
+/// What can be said to the AI now, or done with its answer.
+fn talk(st: &State, typed: &str) -> Vec<Hit> {
+    let t = &st.talk;
+    let say = |title: &str, glyph: char, verb: &str, s: Say| Hit { verb: verb.into(), ..hit(title, "", IconRef::Glyph(glyph), "", Act::Talk(s), 0) };
+    let more = |v: Vec<(char, &'static str, Say)>| v.into_iter().map(|(g, l, s)| (g, l.to_string(), Act::Talk(s))).collect::<Vec<_>>();
+    let fresh = (g::ADD, tr("New conversation"), Say::New);
+    let (paste, copy) = ((g::PASTE, tr("Paste"), Say::Paste), (g::COPY, tr("Copy"), Say::Copy));
+    if t.busy {
+        return vec![Hit { more: more(vec![fresh]), ..say(tr("Thinking…"), g::BOLT, tr("Stop"), Say::Stop) }];
+    }
+    if !typed.is_empty() {
+        let others = if t.turns.is_empty() { vec![] } else { vec![fresh] };
+        return vec![Hit { more: more(others), ..say(typed, g::BOLT, tr("Ask"), Say::Ask(typed.into())) }];
+    }
+    if let Some(a) = t.answer() {
+        // Nobody's text is replaced by what only talks about it.
+        let (first, second) = if t.replaces { (paste, copy) } else { (copy, paste) };
+        return vec![Hit { more: more(vec![second, (g::RESTART, tr("Ask again"), Say::Again), fresh]), ..say(a, g::BOLT, first.1, first.2) }];
+    }
+    if t.wrong.is_some() {
+        return vec![Hit { more: more(vec![fresh]), ..say(tr("Ask again"), g::RESTART, tr("Ask again"), Say::Again) }];
+    }
+    if t.about.is_empty() {
+        return vec![];
+    }
+    let glyphs = [g::EDIT, g::CHECK, g::GLOBE, g::TEXT, g::FILE, g::INFO];
+    glyphs.into_iter().enumerate().map(|(i, glyph)| say(talk::task_name(i), glyph, tr("Ask"), Say::Task(i))).collect()
+}
 /// What an add-on has said, or what was last heard of it.
 fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
     use smooth_core::addons::Deed;
@@ -312,6 +352,9 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
 const CLIPS: usize = 5;
 /// Everything that can be answered at once. Files arrive later, from `file_hit`, and so does what add-ons say.
 pub fn results(st: &State, query: &str) -> Vec<Hit> {
+    if let Some(q) = talk::meant(st, query) {
+        return talk(st, q);
+    }
     if let Some((a, rest)) = addons::meant(st, query) {
         return said(st, a, rest);
     }
@@ -420,6 +463,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     }
     let e = st.cfg.search.engine;
     v.push(hit(q, &tr("Search with {}").replace("{}", e.name()), IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(e.url(q)), 40));
+    if st.cfg.ai.ask {
+        let mut h = hit(q, tr("Ask the AI"), IconRef::Glyph(g::BOLT), "", Act::Talk(Say::Ask(q.into())), 39);
+        h.verb = tr("Ask").into();
+        v.push(h);
+    }
     if q.chars().count() >= 2 {
         v.push(hit(q, tr("Search programs to install"), IconRef::Glyph(g::DOWNLOAD), "", Act::FindProgram(q.into()), 39));
         for a in addons::on(st) {
@@ -436,7 +484,7 @@ pub fn sort(v: &mut [Hit]) {
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
     let mut v = results(st, query);
-    if !v.is_empty() && !query.trim().is_empty() && addons::meant(st, query).is_none() {
+    if !v.is_empty() && !query.trim().is_empty() && is_plain(st, query) {
         v.extend(previous.iter().filter(|h| matches!(h.icon, IconRef::File(_))).cloned());
         sort(&mut v);
     }
@@ -506,6 +554,29 @@ mod tests {
         st.awake = Some(None);
         assert!(matches!(act(&st, "keep awake"), Act::Awake(None)));
         assert!(matches!(act(&st, "left half"), Act::Tile(Part::Left)));
+    }
+    #[test]
+    fn a_question_mark_asks_the_ai() {
+        use smooth_core::talk::{Turn, Wrong};
+        let mut st = state();
+        let says = |st: &State, q: &str| results(st, q).into_iter().filter_map(|h| if let Act::Talk(s) = h.act { Some(s) } else { None }).collect::<Vec<_>>();
+        assert!(says(&st, "? why").is_empty() && says(&st, "why").is_empty(), "not while it is off");
+        st.cfg.ai.ask = true;
+        assert_eq!(says(&st, "? why"), [Say::Ask("why".into())]);
+        assert!(results(&st, "why not").iter().position(|h| matches!(h.act, Act::Talk(_))) > Some(0), "never in the way");
+        assert!(results(&st, "?").is_empty() && !is_plain(&st, " ?x") && is_plain(&st, "x?"));
+        // With a text there is something to choose from, and with an answer something to do.
+        st.talk.about = "a text".into();
+        assert_eq!(says(&st, "? ").len(), smooth_core::talk::TASKS.len());
+        st.talk.turns = vec![Turn { title: "q".into(), asked: "q".into(), said: "a".into() }];
+        assert_eq!(says(&st, "?"), [Say::Copy]);
+        st.talk.replaces = true;
+        assert_eq!(says(&st, "?"), [Say::Paste]);
+        assert_eq!(says(&st, "? shorter"), [Say::Ask("shorter".into())]);
+        st.talk.wrong = Some(Wrong::Slow);
+        assert_eq!(says(&st, "?"), [Say::Again]);
+        st.talk.busy = true;
+        assert_eq!(says(&st, "? x"), [Say::Stop]);
     }
     #[test]
     fn a_word_asks_an_add_on() {
@@ -608,7 +679,9 @@ mod tests {
                 }
             }
         }
-        let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).chain(commands(&state()).iter().map(|c| c.0.to_string())).collect();
+        let mut st = state();
+        st.cfg.ai.ask = true;
+        let mut all: Vec<String> = PAGES.iter().map(|p| p.0.to_string()).chain(commands(&st).iter().map(|c| c.0.to_string())).collect();
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);

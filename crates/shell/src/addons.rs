@@ -152,6 +152,17 @@ fn run(a: &Addon, question: &str, replaces: bool) -> Result<Answer, String> {
     })
 }
 
+/// What is filled in for it, secrets still encrypted.
+pub fn values(st: &State, a: &Addon) -> BTreeMap<String, String> {
+    a.is.settings.iter().filter_map(|s| Some((s.key.clone(), st.cfg.addons.values.get(&key(&a.id, &s.key))?.clone()))).collect()
+}
+/// Waits for its answer.
+pub fn answer_of(a: &Addon, values: BTreeMap<String, String>, query: &str, act: &str, replaces: bool) -> Result<Answer, String> {
+    let hidden = |k: &str| a.is.settings.iter().any(|s| s.key == *k && s.secret);
+    let values = values.into_iter().filter_map(|(k, v)| if hidden(&k) { secret::show(&v).map(|v| (k, v)) } else { Some((k, v)) }).collect();
+    run(a, &addons::question(query, act, language_code(), &values), replaces)
+}
+
 impl App {
     /// What is typed is for an add-on: ask it.
     pub fn ask_addon(&mut self) {
@@ -172,13 +183,10 @@ impl App {
         self.send_addon(a, query, String::new(), true, move |r| Msg::Addon(Some(turn), r));
     }
     fn send_addon(&mut self, a: Addon, query: String, act: String, replaces: bool, then: impl FnOnce(Result<Answer, String>) -> Msg + Send + 'static) {
-        let values: BTreeMap<String, String> = a.is.settings.iter().filter_map(|s| Some((s.key.clone(), self.st.cfg.addons.values.get(&key(&a.id, &s.key))?.clone()))).collect();
+        let values = values(&self.st, &a);
         let link = self.link.clone();
         util::thread("add-on", move || {
-            let hidden = |k: &str| a.is.settings.iter().any(|s| s.key == *k && s.secret);
-            let values = values.into_iter().filter_map(|(k, v)| if hidden(&k) { secret::show(&v).map(|v| (k, v)) } else { Some((k, v)) }).collect();
-            let q = addons::question(&query, &act, language_code(), &values);
-            link.send(then(run(&a, &q, replaces)));
+            link.send(then(answer_of(&a, values, &query, &act, replaces)));
         });
     }
     /// Something of an add-on was chosen that its script does itself.

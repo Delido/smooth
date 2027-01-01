@@ -60,6 +60,11 @@ uninstalling it. Next to the list you see what is in a result: the picture, the 
 **Add-ons** answer in the search as well: type `ssh web` and connect, `ha kitchen` and switch the light, or find
 something in GitHub, OneDev, Proxmox, Paperless-ngx, BookStack or Jellyfin. They are small scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
 
+**Ask an AI** with a question mark: `? why is the sky blue`. The answer is written right there, and you can ask on. With a shortcut of your choice it works on the text you
+selected in any program: improve, correct, translate, shorten, summarise, explain, and paste the result in its place. Claude answers through
+[Claude Code](https://code.claude.com/docs/en/setup) with the account you are signed in with there, or [Ollama](https://ollama.com) on your own computer or server, also behind
+Open WebUI; Ollama may look into your calendar, to-dos and add-ons if you let it. Off until you switch it on under *Settings → AI*.
+
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
 **Window layouts** remember where your windows are, under a name of your choice, and put them back there: from the menu of the bar, or by
@@ -179,6 +184,7 @@ else talks to the network only once you switch it on:
 | GitHub activity | your public contributions page, once you enter a user name |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
+| Questions to an AI | your question, the conversation so far and the text you selected for it, to Anthropic through Claude Code, or to the Ollama server you entered |
 | Add-ons | what you type after the word of one that you switched on, to the server you entered for it |
 
 Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
@@ -190,7 +196,7 @@ is only read while the home panel, the pill or login codes need it.
 
 ## Limits from anywhere
 
-*Settings → AI limits → Something else* takes the path of a JSON file or an `https://` address. Whatever can write this
+*Settings → AI → Something else* takes the path of a JSON file or an `https://` address. Whatever can write this
 can put a limit on the bar:
 
 ```json

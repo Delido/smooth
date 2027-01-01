@@ -3,6 +3,7 @@ use crate::icons::BIG;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::{Align, TextStyle};
+use smooth_core::color::Color;
 use smooth_core::config::Start;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
@@ -45,8 +46,16 @@ fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
+/// An answer needs room, so this always looks like the list.
+fn talks(st: &State) -> bool {
+    crate::talk::meant(st, st.draft(Field::Search)).is_some()
+}
+pub fn as_list(st: &State) -> bool {
+    st.cfg.search.start == Start::List || talks(st)
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    if st.cfg.search.start == Start::List {
+    if as_list(st) {
         // Always the same, so that nothing moves while typing.
         return (LIST.0.min(ctx.w - 24.0), LIST.1.min(ctx.h - 90.0));
     }
@@ -66,7 +75,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    if st.cfg.search.start == Start::List {
+    if as_list(st) {
         return list(ui);
     }
     let mut a = ui.p.area().inset(PAD, PAD);
@@ -124,8 +133,9 @@ fn list(ui: &mut Ui) {
     let mut a = ui.p.area();
     let mut top = a.cut_top(TOP).inset(16.0, 0.0);
     let addon = crate::addons::meant(st, st.draft(Field::Search)).map(|x| x.0);
+    let talks = talks(st);
     let left = top.cut_left(26.0);
-    if addon.is_some() {
+    if addon.is_some() || talks {
         ui.icon_button(left.center(30.0, 30.0).offset(-2.0, 0.0), g::BACK, tr("Back"), Act::Ask(String::new()));
     } else {
         ui.p.icon(g::SEARCH, left, 17.0, c.dim);
@@ -148,7 +158,21 @@ fn list(ui: &mut Ui) {
         closer(ui, h, side.inset(14.0, 14.0));
     }
     let busy = addon.is_some_and(|a| st.asked.id != a.id || st.asked.busy);
-    if st.results.is_empty() {
+    if talks && st.talk.turns.is_empty() && !st.talk.about.is_empty() {
+        let side = a.cut_right(SIDE.min(a.w * 0.42)).inset(2.0, 4.0);
+        a.cut_right(8.0);
+        ui.card(side);
+        let mut q = side.inset(14.0, 14.0);
+        ui.text(tr("Selected text"), q.cut_top(20.0), 12.0, 600, c.dim);
+        q.cut_top(4.0);
+        beginning(ui, &st.talk.about, q);
+    }
+    if talks && !st.talk.turns.is_empty() {
+        let w = a.w;
+        ui.out.body = Some((a, conversation(ui, rect(a.x, a.y, w, 0.0), false)));
+    } else if talks && st.results.is_empty() {
+        ui.empty(a, g::BOLT, tr("Ask the AI"), tr("Type a question and press Enter"));
+    } else if st.results.is_empty() {
         let (title, sub) = (if busy { tr("Looking around…") } else { tr("Nothing found") }, addon.map_or("", |a| a.is.name.as_str()));
         ui.empty(a, g::SEARCH, title, sub);
     } else {
@@ -176,6 +200,9 @@ fn list(ui: &mut Ui) {
     };
     button(tr("Actions"), "Ctrl K", false, Act::Open(What::Menu(crate::search::menu_of(h, st.selected))));
     button(&h.verb, "↵", true, Act::Result(st.selected));
+    if talks {
+        ui.text(if st.talk.from.is_empty() { tr("AI") } else { &st.talk.from }, foot, 12.5, 400, c.faint);
+    }
     if let Some(a) = addon {
         ui.text(if busy { tr("Looking around…") } else { &a.is.name }, foot, 12.5, 400, c.faint);
     }
@@ -184,7 +211,42 @@ fn list(ui: &mut Ui) {
 /// is only lines.
 fn looks(st: &State) -> bool {
     let q = st.draft(Field::Search);
-    searching(st) && !q.trim_start().starts_with('>') && crate::addons::meant(st, q).is_none()
+    searching(st) && !q.trim_start().starts_with('>') && crate::search::is_plain(st, q)
+}
+fn beginning(ui: &mut Ui, t: &str, a: Rect) {
+    let t: String = t.chars().take(1800).collect();
+    ui.p.clip(a);
+    ui.p.text(&t, a.inset(3.0, 2.0), TextStyle { size: 12.0, weight: 400, align: Align::Left, color: ui.c.text, wrap: true });
+    ui.p.unclip();
+}
+/// Questions and answers, the last ones at the top: that is where one looks, and where it stays while the answer grows.
+/// Returns how high it is.
+fn conversation(ui: &mut Ui, a: Rect, draw: bool) -> f32 {
+    let (st, c) = (ui.st, ui.c);
+    let (x, w) = (a.x + 10.0, a.w - 20.0);
+    let mut y = a.y + 6.0;
+    let mut put = |t: &str, size: f32, weight: u16, color: Color, gap: f32| {
+        let h = ui.p.shared().measure(t, size, weight, Some(w)).1.ceil() + 1.0;
+        let r = rect(x, y, w, h);
+        if draw && ui.p.sees(r) {
+            ui.p.text(t, r, TextStyle { size, weight, align: Align::Left, color, wrap: true });
+        }
+        y += h + gap;
+    };
+    for (i, t) in st.talk.turns.iter().rev().enumerate() {
+        put(&t.title, 12.5, 600, if i == 0 { c.accent } else { c.dim }, 6.0);
+        match &st.talk.wrong {
+            Some(e) if i == 0 => put(&crate::talk::what_is_wrong(e), 14.0, 400, c.bad, 20.0),
+            _ if t.said.is_empty() => put(tr("Thinking…"), 14.0, 400, c.faint, 20.0),
+            _ => put(t.said.trim_start(), 14.0, 400, if i == 0 { c.text } else { c.dim }, 20.0),
+        }
+    }
+    if !st.talk.about.is_empty() {
+        let t: String = st.talk.about.chars().take(600).collect();
+        put(tr("Selected text"), 12.0, 600, c.faint, 4.0);
+        put(&t, 12.0, 400, c.faint, 6.0);
+    }
+    y - a.y
 }
 fn closer(ui: &mut Ui, h: &Hit, a: Rect) {
     let (st, c) = (ui.st, ui.c);
@@ -241,10 +303,7 @@ fn file(ui: &mut Ui, h: &Hit, path: &str, mut a: Rect) {
         return;
     }
     if let Some(t) = &p.text {
-        let t: String = t.chars().take(1800).collect();
-        ui.p.clip(a);
-        ui.p.text(&t, a.inset(3.0, 2.0), TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.text, wrap: true });
-        return ui.p.unclip();
+        return beginning(ui, t, a);
     }
     // A large one that is still in the cloud would have to be fetched first.
     let large = (smooth_platform::peek::is_picture(path) && !p.away).then(|| st.icon(&format!("{BIG}{path}"))).flatten();
@@ -266,6 +325,10 @@ fn when(st: &State, utc: i64) -> String {
 fn list_body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let a = ui.p.area();
+    if talks(st) && !st.talk.turns.is_empty() {
+        conversation(ui, a, true);
+        return;
+    }
     for (i, (h, (head, y))) in st.results.iter().zip(lay(st).0).enumerate() {
         let mut y = a.y + y;
         if let Some(head) = head {
@@ -325,7 +388,7 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    if st.cfg.search.start == Start::List {
+    if as_list(st) {
         return list_body(ui);
     }
     let mut a = ui.p.area();

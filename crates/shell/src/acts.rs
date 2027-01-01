@@ -300,6 +300,7 @@ impl App {
                     self.act(h.act, at);
                 }
             }
+            Act::Talk(s) => self.talk(s),
             Act::Ask(words) => {
                 if self.panel() != Some(&What::Start) {
                     self.open(What::Start, Some(at.monitor), None);
@@ -752,7 +753,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github | Field::Addon(..) | Field::Secret(..) => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Ollama | Field::OllamaKey | Field::Addon(..) | Field::Secret(..) => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -766,6 +767,28 @@ impl App {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
+            }
+            Field::Ollama => {
+                if smooth_core::talk::address(&t).is_none() {
+                    self.say(tr("That is not an address"), "");
+                } else {
+                    self.set(|c| {
+                        // The key is for the one it was made for.
+                        if c.ai.ollama != t {
+                            c.ai.ollama_key.clear();
+                        }
+                        c.ai.ollama = t;
+                    })
+                }
+            }
+            Field::OllamaKey => {
+                self.st.drafts.insert(f, TextBox::default());
+                if !t.is_empty() {
+                    match smooth_platform::secret::hide(&t) {
+                        Some(k) => self.set(|c| c.ai.ollama_key = k),
+                        None => self.say(tr("That could not be saved"), ""),
+                    }
+                }
             }
             Field::Addon(..) | Field::Secret(..) => self.keep_addon_field(f, t),
             _ => {}

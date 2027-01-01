@@ -132,6 +132,9 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    /// Where Ollama is, and the key to it.
+    Ollama,
+    OllamaKey,
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -154,7 +157,7 @@ pub enum Field {
 }
 impl Field {
     pub fn secret(self) -> bool {
-        matches!(self, Field::WifiPassword | Field::Secret(..))
+        matches!(self, Field::WifiPassword | Field::OllamaKey | Field::Secret(..))
     }
 }
 
@@ -271,6 +274,7 @@ pub enum Act {
     Result(usize),
     /// Type this into the search.
     Ask(String),
+    Talk(Say),
     /// Start a program with these arguments.
     Run(String, Vec<String>),
     /// Have the script of an add-on do something.
@@ -352,6 +356,43 @@ pub struct Hit {
     pub group: &'static str,
 }
 
+/// What can be said to the AI, and done with what it says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Say {
+    Ask(String),
+    /// One of `talk::TASKS`, for the text it is about.
+    Task(usize),
+    Again,
+    Stop,
+    New,
+    Copy,
+    Paste,
+    /// Fetch what is selected in the window in front.
+    Selection,
+}
+/// The conversation with it. It is not written down.
+#[derive(Clone, Debug, Default)]
+pub struct Talk {
+    /// The text it is about, if any.
+    pub about: String,
+    pub turns: Vec<smooth_core::talk::Turn>,
+    /// Counts what was asked, so that a late answer is not taken for another one.
+    pub turn: u64,
+    pub busy: bool,
+    pub wrong: Option<smooth_core::talk::Wrong>,
+    /// Who answers.
+    pub from: String,
+    /// The last answer is there to take the place of the text.
+    pub replaces: bool,
+    /// When the last answer came.
+    pub at: i64,
+}
+impl Talk {
+    /// The last one, once it is complete.
+    pub fn answer(&self) -> Option<&str> {
+        self.turns.last().filter(|_| !self.busy && self.wrong.is_none()).map(|t| t.said.as_str()).filter(|s| !s.is_empty())
+    }
+}
 /// What an add-on was asked last, and what it said.
 #[derive(Clone, Debug, Default)]
 pub struct Asked {
@@ -684,6 +725,9 @@ pub struct State {
     /// Folders that are none, and why.
     pub addons_broken: Vec<(String, String)>,
     pub asked: Asked,
+    pub talk: Talk,
+    /// What Ollama has, when somebody looked.
+    pub models: Option<Result<Vec<smooth_core::talk::Local>, smooth_core::talk::Wrong>>,
     /// The one whose page is open in the settings.
     pub addon_open: Option<String>,
     /// One that was asked whether it works, and how many things it had to say.
@@ -792,6 +836,8 @@ impl State {
             addons: vec![],
             addons_broken: vec![],
             asked: Asked::default(),
+            talk: Talk::default(),
+            models: None,
             addon_open: None,
             checked: None,
             recording: None,

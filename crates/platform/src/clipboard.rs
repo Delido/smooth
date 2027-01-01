@@ -84,6 +84,10 @@ unsafe fn copy(g: HGLOBAL) -> Option<Vec<u8>> {
     }
 }
 
+/// Another number with every change.
+pub fn sequence() -> u32 {
+    unsafe { GetClipboardSequenceNumber() }
+}
 pub fn read(owner: isize) -> Option<Clip> {
     read_changed(owner, &mut 0)
 }

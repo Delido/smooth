@@ -244,7 +244,11 @@ impl App {
         }
     }
     pub fn copy_item(&mut self, id: u64) {
-        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+        if let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) {
+            self.copy_this(k);
+        }
+    }
+    fn copy_this(&mut self, k: StashKind) {
         if self.put(&k) {
             self.keep(k);
             self.close(true);
@@ -253,12 +257,19 @@ impl App {
     }
     /// Copy it, go back to the window the user was in, and press Ctrl+V there.
     pub fn paste(&mut self, id: u64) {
-        let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) else { return };
+        if let Some(k) = self.st.stash.get(id).map(|i| i.kind.clone()) {
+            self.paste_this(k);
+        }
+    }
+    /// Windows does not pass keys on to a program that may do more than we may.
+    pub fn can_type_into(&self, h: isize) -> bool {
+        let pid = || wins::pid(util::hwnd(h));
+        h != 0 && wins::exists(h) && !wins::is_shell(pid()) && (!wins::elevated(pid()) || wins::elevated(std::process::id()))
+    }
+    pub fn paste_this(&mut self, k: StashKind) {
         let to = self.before();
-        // Windows does not pass keys on to a program that may do more than we may.
-        let blocked = to == 0 || !wins::exists(to) || wins::is_shell(wins::pid(util::hwnd(to))) || wins::elevated(wins::pid(util::hwnd(to))) && !wins::elevated(std::process::id());
-        if blocked || self.run.hands_off {
-            return self.copy_item(id);
+        if !self.can_type_into(to) || self.run.hands_off {
+            return self.copy_this(k);
         }
         // Moving up is for when nobody is looking any more.
         self.close(false);

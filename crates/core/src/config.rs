@@ -51,6 +51,14 @@ choice!(
     DiskShows { Free, Activity }
 );
 choice!(Glass { Live, Wallpaper, Solid });
+choice!(
+    /// Which Claude answers.
+    Model { Sonnet, Haiku, Opus }
+);
+choice!(
+    /// Who answers. `Auto`: Claude, and Ollama when that does not work.
+    Answers { Claude, Ollama, Auto }
+);
 choice!(Theme { Dark, Light, Auto });
 choice!(
     /// Where the colours come from: the wallpaper, or one of the variants of Aurora, which is always dark.
@@ -403,6 +411,17 @@ pub struct Ai {
     pub warn: bool,
     /// By account. For the others see `usage::seats`.
     pub accounts: BTreeMap<String, Seat>,
+    /// Questions in the search that begin with a ? are answered.
+    pub ask: bool,
+    pub by: Answers,
+    pub model: Model,
+    /// Where Ollama is, if not on this PC, and which of its models answers, if not the best one.
+    pub ollama: String,
+    pub ollama_model: String,
+    /// For an Ollama behind a door, such as Open WebUI. Encrypted by Windows.
+    pub ollama_key: String,
+    /// Ollama may look into the calendar and ask the add-ons.
+    pub looks: bool,
 }
 
 impl Default for General {
@@ -525,7 +544,24 @@ impl Default for Feeds {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { t3: true, claude: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
+        Self {
+            t3: true,
+            claude: true,
+            codex: true,
+            sources: vec![],
+            number: Number::Fullest,
+            count: Count::Left,
+            detail: Detail::Rings,
+            warn: true,
+            accounts: BTreeMap::new(),
+            ask: false,
+            by: Answers::Claude,
+            model: Model::Sonnet,
+            ollama: String::new(),
+            ollama_model: String::new(),
+            ollama_key: String::new(),
+            looks: false,
+        }
     }
 }
 impl Ai {

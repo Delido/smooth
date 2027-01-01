@@ -369,6 +369,18 @@ pub fn paste() {
         SendInput(&[press(VK_CONTROL, false), press(VK_V, false), press(VK_V, true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);
     }
 }
+/// Copy what is selected, for the user. Ctrl+C would end what runs in a terminal when nothing is.
+pub fn copy() {
+    let insert = |up| {
+        let mut i = press(VK_INSERT, up);
+        // The one on the number pad is another key.
+        unsafe { i.Anonymous.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY };
+        i
+    };
+    unsafe {
+        SendInput(&[press(VK_CONTROL, false), insert(false), insert(true), press(VK_CONTROL, true)], size_of::<INPUT>() as i32);
+    }
+}
 /// Is something held down that would turn Ctrl+V into something else, or Enter, which would repeat?
 pub fn busy() -> bool {
     [VK_LWIN, VK_RWIN, VK_SHIFT, VK_CONTROL, VK_MENU, VK_RETURN, VK_V].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
