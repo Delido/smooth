@@ -340,6 +340,12 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
             (h.verb, h.act) = (verb, act);
         }
         h.more = deeds.collect();
+        if a.id == crate::things::ADDON && smooth_core::things::is_id(&i.watch) {
+            let t = st.cfg.things.iter().find(|t| t.id == i.watch);
+            let (show, tell) = (t.is_some_and(|t| t.show), t.is_some_and(|t| t.tell));
+            h.more.push((g::CLOCK, tr(if show { "No longer at the clock" } else { "Show at the clock" }).into(), crate::things::change(&i.watch, &i.title, move |t| t.show = !show)));
+            h.more.push((g::BELL, tr(if tell { "No longer tell me when it changes" } else { "Tell me when it changes" }).into(), crate::things::change(&i.watch, &i.title, move |t| t.tell = !tell)));
+        }
         v.push(h);
     }
     if a.is.whole {

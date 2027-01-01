@@ -139,6 +139,7 @@ fn said(st: &State, p: Pill) -> Option<(String, Act)> {
                     To::Update => Act::Open(What::Update),
                     To::Share => Act::Open(What::Share),
                     To::Notes => Act::Notes,
+                    To::Things => Act::Ask("ha ".into()),
                     To::File(p) => Act::Reveal(p.clone()),
                 },
             )
@@ -401,6 +402,21 @@ fn one(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
+            }
+            let comma = smooth_core::i18n::decimal_comma();
+            let shown = st.cfg.things.iter().filter(|t| t.show).filter_map(|t| Some((t, st.things.iter().find(|n| n.id == t.id)?)));
+            for (t, n) in shown.take(smooth_core::things::SHOWN) {
+                let words = n.words(comma);
+                // A name long enough to push everything else aside is there when one points at it.
+                let short = |s: &str, most: usize| if s.chars().count() > most { s.chars().take(most - 1).collect::<String>().trim_end().to_string() + "…" } else { s.to_string() };
+                chunk(f, &t.name, words.clone(), Act::Ask(format!("ha {}", t.name)), &mut |f| {
+                    f.text(&short(&t.name, 14), 12.5, 400, c.dim);
+                    f.gap(6.0);
+                    f.text(&short(&words, 18), 13.0, 600, c.text);
+                });
+                if let Some(s) = f.ui.as_mut().and_then(|ui| ui.out.spots.last_mut()) {
+                    s.tip = Some(format!("{}: {words}", t.name));
+                }
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {

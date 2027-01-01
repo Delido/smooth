@@ -322,6 +322,15 @@ pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// For how long nobody has touched the keyboard or the mouse.
+pub fn idle() -> std::time::Duration {
+    let mut l = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let ms = unsafe {
+        let _ = GetLastInputInfo(&mut l);
+        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(l.dwTime)
+    };
+    std::time::Duration::from_millis(ms as u64)
+}
 /// Where a program that runs right now is, by the name of its file.
 pub fn running(exe: &str) -> Option<String> {
     unsafe {

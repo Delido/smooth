@@ -18,7 +18,7 @@ try {
 } catch { }
 
 $glyphs = @{ light = 'E793'; scene = 'picture'; script = 'bolt'; automation = 'bolt'; person = 'person'; lock = 'key'; media_player = 'E768'; button = 'bolt'; input_button = 'bolt'; climate = 'E9CA' }
-$order = 'light', 'switch', 'input_boolean', 'fan', 'cover', 'climate', 'media_player', 'scene', 'script', 'vacuum', 'lock', 'button', 'input_button', 'automation', 'person', 'sensor', 'binary_sensor'
+$order = 'light', 'switch', 'input_boolean', 'fan', 'cover', 'climate', 'media_player', 'scene', 'script', 'vacuum', 'lock', 'button', 'input_button', 'automation', 'person', 'sensor', 'binary_sensor', 'input_text', 'input_select', 'select', 'timer'
 $all = foreach ($s in Fetch "$server/api/states" $auth) {
     $domain = $s.entity_id.Split('.')[0]
     $at = [array]::IndexOf($order, $domain)
@@ -54,5 +54,6 @@ foreach ($e in $all | Sort-Object at, name) {
     $sub = (@($state, $rooms[$id], $id) | Where-Object { $_ }) -join ' · '
     $glyph = if ($glyphs[$e.domain]) { $glyphs[$e.domain] } elseif ($state -eq 'on') { 'ok' } else { 'E7E8' }
     if ($e.domain -like '*sensor') { $glyph = 'E9D9' }
-    Item $e.name $sub $glyph @($do + $copy)
+    # Scenes and buttons have no state worth looking at.
+    Item $e.name $sub $glyph @($do + $copy) $(if ($state) { $id })
 }

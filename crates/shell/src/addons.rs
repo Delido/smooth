@@ -289,8 +289,13 @@ pub fn demo() -> Vec<Addon> {
 }
 pub fn demo_hosts() -> Asked {
     use smooth_core::addons::{Deed, Item};
-    let one =
-        |t: &str, s: &str| Item { title: t.into(), sub: s.into(), glyph: "server".into(), deeds: vec![("Connect".into(), Deed::Copy(t.into())), ("Copy the command".into(), Deed::Copy(t.into()))] };
+    let one = |t: &str, s: &str| Item {
+        title: t.into(),
+        sub: s.into(),
+        glyph: "server".into(),
+        watch: String::new(),
+        deeds: vec![("Connect".into(), Deed::Copy(t.into())), ("Copy the command".into(), Deed::Copy(t.into()))],
+    };
     let all = vec![one("web01", "root@10.0.0.4 · Web server · Production"), one("db01", "postgres@10.0.0.5 · Database · Production"), one("backup", "root@10.0.0.9")];
     Asked { id: "ssh".into(), fresh: true, got: Some(Ok(all)), ..Asked::default() }
 }

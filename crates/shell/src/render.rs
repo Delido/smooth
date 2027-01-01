@@ -204,6 +204,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.addon_open, st.checked) = (Some("onedev".into()), Some(("onedev".into(), Some(Ok(14)))));
             What::Settings(Page::Addons)
         }
+        "settings-things" => {
+            st.addons = crate::addons::demo();
+            st.cfg.addons.on = vec![crate::things::ADDON.into()];
+            st.addon_open = Some(crate::things::ADDON.into());
+            st.cfg.things = [("sensor.garden", "Garden", false), ("sensor.washer", "Washer", true)]
+                .map(|(id, name, tell)| smooth_core::config::Thing { id: id.into(), name: name.into(), show: true, tell })
+                .into();
+            What::Settings(Page::Addons)
+        }
         "settings-addons" => {
             st.addons = crate::addons::demo();
             st.cfg.addons.on = vec!["ssh".into(), "onedev".into(), "bookstack".into()];
@@ -452,6 +461,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     "volume" => st.volume_until = Some(soon),
                     "code" => {}
                     "music" => {}
+                    "things" => {
+                        use smooth_core::{config::Thing, things::Now};
+                        st.track = None;
+                        st.cfg.things = [("sensor.garden", "Garden"), ("sensor.washer", "Washer")].map(|(id, name)| Thing { id: id.into(), name: name.into(), show: true, tell: true }).into();
+                        st.things = vec![
+                            Now { id: "sensor.garden".into(), state: "4.62".into(), unit: "°C".into(), ..Now::default() },
+                            Now { id: "sensor.washer".into(), state: "38".into(), unit: "min".into(), ..Now::default() },
+                        ];
+                    }
                     "shot" => copy(st),
                     "timer" => st.timer = Some(Timer { total: 1500, ends: Instant::now() + Duration::from_secs(1112), paused: None, focus: true }),
                     _ => return None,

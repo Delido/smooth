@@ -28,6 +28,7 @@ pub mod stash;
 pub mod store;
 pub mod talk;
 pub mod tasks;
+pub mod things;
 pub mod toast;
 pub mod tray_menu;
 pub mod usage;

@@ -1,127 +1,143 @@
-<p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center">The bar, the Start menu and the search of Windows 11 in one small program. Made of glass, and quick.</p>
+<p align="center">
+<a href="https://github.com/Delido/smooth/releases/latest"><b>Download</b></a> ·
+<a href="CHANGELOG.md">What is new</a> ·
+<a href="docs/ADDONS.md">Write an add-on</a> ·
+<a href="docs/DESIGN.md">How it works</a>
+</p>
 
-![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
+![Dark theme: quick settings, the home panel and the search above the bar](docs/images/dark.jpg)
 
-Smooth takes the place of the taskbar, the Start menu, Alt+Tab and the quick settings. It is one native program
-written in Rust, drawn by the compositor that Windows itself uses. No browser engine, no background service, no account.
+Smooth takes the place of the taskbar, the Start menu, Alt+Tab, the quick settings and the clipboard history, and of a launcher
+such as Raycast. It is a single file of about 5 MB, written in Rust and drawn by the compositor that Windows itself uses.
+No browser engine, no account, no telemetry.
 
-> **This is a fork** of [fursonek/smooth](https://github.com/fursonek/smooth), changed since December 2026. It adds updating and installing
-> programs with winget and other package managers, the last folders of Visual Studio Code in its menu, and the colours of [Aurora](https://github.com/Delido/app-themes).
-> The links to downloads and Discord on this page lead to the original.
+**Contents:** [Getting it](#getting-it) · [What it does](#what-it-does) · [Keys](#keys) · [Your taskbar always comes back](#your-taskbar-always-comes-back) ·
+[Privacy](#privacy) · [What it costs](#what-it-costs) · [Known limits](#known-limits) · [The code](#the-code)
 
-> **State: 0.6, early.** It runs, and it is careful with your taskbar, but it is young, so expect
-> rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
+## Getting it
 
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+Download `smooth.exe` from the [latest release](https://github.com/Delido/smooth/releases/latest). There is nothing to unpack.
+
+```
+smooth.exe --try        a look at it: beside the Windows taskbar, no keys taken
+smooth.exe              the real thing
+smooth.exe --install    copies it to your programs, with a shortcut
+```
+
+It needs Windows 11 on x64, and no administrator rights. The file is not signed, so Windows may warn about it the first time.
+
+**Updates** come from inside. A message at the clock tells you about a new version, a click shows what is new, and *Update now* brings it. If the new
+version does not start, the old one takes its place again. Nothing is installed without that click.
+
+**Removing it:** `smooth --quit` ends it. `smooth --uninstall`, or *Installed apps* in Windows, removes it with everything it added elsewhere.
+Your settings and to-dos are in `%LOCALAPPDATA%\Smooth` and are only deleted if you say so.
 
 ## What it does
 
-**The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
-activity, screen time, wallpaper. Drag islands and apps to reorder them. Icons grow under the pointer, windows show live
-previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
-screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only
-while a window reaches it: touch the edge of the screen and it comes out from under the pointer, spreading to both
-sides.
+### The clock
 
-Hover over a player on the bar to play, pause or skip tracks from its window preview. Smooth shows the controls the
-player offers to Windows when it can match the app to a single media session. Turn off *Settings → Home panel → Music*
-to hide these controls.
+Everything that matters right now appears next to the time: the music, a running timer, the next event, a notification, a login code to copy,
+a screenshot you just took, the volume while you change it. Click it for the home panel, with the player, a timer and focus mode, your
+to-do list, notifications, and a calendar that understands “dentist at 3 pm tomorrow”.
 
-**It answers to the touch.** Icons give way when pressed and hop when they open something, until its window is there. Buttons
-light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
-three speeds.
+**Home Assistant** has a place there too. Choose a temperature, the washing machine or the front door, and its state stands beside the clock, or you get a
+message when it changes, or both. Type `ha` and a name in the search, and press <kbd>Ctrl</kbd>+<kbd>K</kbd> on what you want to see.
 
-**The clock** says what matters now, right next to the time: the music with a live sound wave, a running timer, the next event, a
-notification, a volume change, a microphone or camera in use, a login code to copy. If you prefer a pill of its own for that in the middle, there is a switch. Click
-what it says and it becomes the home panel:
+### Start and search
 
-- player with seeking, timer and focus mode;
-- stash: the last things you copied, and files you dropped on the clock, ready to be dragged out again into any program;
-- to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+The Windows key opens one list for everything: apps, Steam games, settings, files, sums, and the web. Next to it you see what is in a result: the
+picture, the beginning of the text, the files in the folder. <kbd>Ctrl</kbd>+<kbd>K</kbd> shows what else can be done with it, such as running it as
+administrator or giving it a shortcut of its own. If you prefer a menu with tiles, there is one.
 
-**The time** opens your notifications, what you copied, your to-dos and the calendar, and shows how many came since you last looked.
+Some words do something at once:
 
-**What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
-Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
+| Type | and |
+|---|---|
+| `timer 10` | a timer runs for ten minutes |
+| `awake 2h` | the computer stays awake for two hours |
+| `left half`, `right third`, `next screen` | the window in front goes there |
+| `yt lo-fi`, `gh rust` | YouTube or GitHub is searched |
+| `? why is the sky blue` | an AI answers |
 
-**A screenshot** flies to the clock and waits there for a few seconds. Drag it straight into a chat or a folder, or point at it for a
-closer look and draw on it. If you do nothing, it goes away by itself, and is in the list if you need it later.
+### Ask an AI
 
-![The clipboard list and a screenshot in the pill](docs/images/clipboard.jpg)
+![A question and its answer in the search, and below it the clock with two values from Home Assistant](docs/images/ask.jpg)
 
-**Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning
-of their own (`timer 10`, `awake 2h`, `yt lo-fi`, `gh rust`), and the web. It is one list for the keyboard: arrows to choose, <kbd>Enter</kbd>
-to open, <kbd>Ctrl</kbd>+<kbd>K</kbd> for whatever else can be done, such as running an app as administrator, showing its file, or
-uninstalling it. Next to the list you see what is in a result: the picture, the beginning of the text, the files in the folder. What you use often moves up. If you like a menu with tiles better, choose it under *Settings → Start & search*.
+Begin with a question mark, and the answer is written right there. With a shortcut of your choice it also works on text you selected in any
+program: improve, correct, translate, shorten, summarise, explain, and paste the result in its place.
 
-**Add-ons** answer in the search as well: type `ssh web` and connect, `ha kitchen` and switch the light, or find
-something in GitHub, OneDev, Proxmox, Paperless-ngx, BookStack or Jellyfin. They are small scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
+Claude answers through [Claude Code](https://code.claude.com/docs/en/setup) with the account you are signed in with there, or
+[Ollama](https://ollama.com) does, on your own computer or server, also behind Open WebUI. If you let it, Ollama looks into your calendar, to-dos and add-ons first. It
+is off until you switch it on under *Settings → AI*.
 
-**Ask an AI** with a question mark: `? why is the sky blue`. The answer is written right there, and you can ask on. With a shortcut of your choice it works on the text you
-selected in any program: improve, correct, translate, shorten, summarise, explain, and paste the result in its place. Claude answers through
-[Claude Code](https://code.claude.com/docs/en/setup) with the account you are signed in with there, or [Ollama](https://ollama.com) on your own computer or server, also behind
-Open WebUI; Ollama may look into your calendar, to-dos and add-ons if you let it. Off until you switch it on under *Settings → AI*.
+### Add-ons
 
-**Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
+Type the word of an add-on, a space, and what you are looking for. Each is switched on and set up under *Settings → Add-ons*.
 
-**Window layouts** remember where your windows are, under a name of your choice, and put them back there: from the menu of the bar, or by
-typing the name in the search. `left half`, `right third` or `next screen` in the search put a window there. With *Settings → Shortcuts → Hold
-Alt and drag*, windows can be moved and resized from anywhere in them. While a game fills the screen, notifications wait until it is over.
+| | |
+|---|---|
+| Home Assistant | switch lights and devices, start scenes, read sensors |
+| SSH, trace | connect to your computers; follow the way to a server |
+| GitHub, OneDev | repositories, pull requests, issues; builds too in OneDev |
+| Proxmox | virtual machines and containers |
+| Paperless-ngx, BookStack | find documents and pages |
+| Jellyfin | find films and series |
+| RunAsAdmin | requests for administrator rights from the children's computers |
 
-**AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
-quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
-this pace. The numbers come from what other programs keep on your computer: [T3 Code](https://github.com/pingdotgg/t3code)
-(every account you use in it), the Claude app, Claude Code, Codex, or [any file or address of your own](#limits-from-anywhere).
+They are small PowerShell scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.
 
-**Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
-permission, and a click opens that thread. Off until you switch it on under *Notifications*.
+### What you copied, and screenshots
 
-**Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
-mode, colour picker, night light, and the icons other programs keep in the notification area.
+![The clipboard list, and a screenshot waiting to be dragged somewhere](docs/images/clipboard.jpg)
 
-![Light theme: weather, home panel and Start](docs/images/light.jpg)
+<kbd>Win</kbd>+<kbd>V</kbd> shows texts, links, colours, files, and pictures you can actually see. Type to search, and <kbd>Enter</kbd> puts one right where you were
+typing. A screenshot waits at the clock for a few seconds: drag it straight into a chat or a folder, draw on it, or ignore it and find it in the list later.
 
-Colours follow the wallpaper. There is a dark and a light theme, keyboard control everywhere, names and values for screen readers,
-and no movement when Windows is told to show no animations.
+### The bar
 
-**Languages:** English, Čeština, Deutsch, Español, Français, Italiano, Magyar, Polski, Português, Tiếng Việt, Türkçe, Русский, 日本語,
-简体中文, 繁體中文 and 한국어. Smooth follows the display language of Windows, or the one you choose under *Settings → General*. A better word
-or another language is [a small change](CONTRIBUTING.md#languages).
+One island per thing: apps, the clock, processor, memory and disks, network, GitHub activity, screen time, programs to update. Drag islands and apps to reorder them.
+Windows show live previews, which can be dragged to where the window should go. The bar is on every screen or on one, at the bottom or at the top, and can hide by itself.
 
-| Keys | |
+### Programs
+
+See which programs have a new version, update them, and install or remove others, through winget and other package managers.
+
+### And also
+
+- **Window layouts** remember where your windows are and put them back there. <kbd>Alt</kbd> and the mouse can move and resize windows from anywhere in them.
+- **Alt+Tab** shows live windows. Type to filter, press a number to jump.
+- **Quick settings** with Wi-Fi, Bluetooth, a volume for every app, brightness of external monitors too, and the icons of the notification area.
+- **Sharing files** with other computers in your network.
+- **AI plan limits** of your accounts as one small mark on the bar, from Claude, Codex, [T3 Code](https://github.com/pingdotgg/t3code), or
+  [anywhere else](#limits-from-anywhere).
+- **Games** are left alone: notifications wait until you are done.
+
+![Light theme: weather, the home panel and the search](docs/images/light.jpg)
+
+The colours follow your wallpaper, dark or light, or are those of [Aurora](https://github.com/Delido/app-themes). Everything can be reached with the keyboard and has a name for screen
+readers, and nothing moves if Windows is told to show no animations.
+
+It speaks English, Čeština, Deutsch, Español, Français, Italiano, Magyar, Polski, Português, Tiếng Việt, Türkçe, Русский, 日本語, 简体中文, 繁體中文
+and 한국어. A better word is [a small change](CONTRIBUTING.md#languages).
+
+## Keys
+
+| | |
 |---|---|
 | <kbd>Win</kbd> or <kbd>Ctrl</kbd>+<kbd>Esc</kbd> | Start and search |
+| <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it |
 | <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | that app on the bar; with <kbd>Shift</kbd> a new window |
 | <kbd>Win</kbd>+<kbd>A</kbd> | quick settings |
-| <kbd>Win</kbd>+<kbd>N</kbd> | notifications in the home panel |
+| <kbd>Win</kbd>+<kbd>N</kbd> | notifications |
 | <kbd>Win</kbd>+<kbd>Ctrl</kbd>+<kbd>V</kbd> | volume of each app, and where the sound goes |
-| <kbd>Win</kbd>+<kbd>B</kbd> | focus the first notification-area icon in quick settings. Use the arrows to choose one and <kbd>Shift</kbd>+<kbd>F10</kbd> or the Menu key to open its menu |
-| <kbd>Win</kbd>+<kbd>V</kbd> | what you copied; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> copies it without pasting, <kbd>Ctrl</kbd>+<kbd>P</kbd> keeps it, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> shows only pictures, texts or files |
+| <kbd>Win</kbd>+<kbd>B</kbd> | the icons of the notification area |
 | <kbd>Alt</kbd>+<kbd>Tab</kbd> | windows |
-| middle click on an app | new window by default. Turn on *Settings → Bar → Apps → Middle-click to close an app* to close all its windows instead |
-| drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
-| right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon to pin it, unpin it or end its program |
+| middle click on an app | a new window, or close it: *Settings → Bar → Apps* |
+| right click | a menu, nearly everywhere |
 
-Each of these can be handed back to Windows in the settings.
-
-Anything Start finds can have a shortcut of its own: an app, a command, an add-on, a window layout, `left half`. Press <kbd>Ctrl</kbd>+<kbd>K</kbd> on it and choose
-*Assign a shortcut…*, or use *Settings → Shortcuts*.
-
-Turn on *Settings → Bar → Floating panels* to open Start, search, quick settings and other panels above the bar without moving its icons.
-If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.
-
-To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
-whether each shows all open apps or only those with a window on that screen.
-
-Turn on *Settings → Bar → Islands → Show desktop* for a button in the corner that works like <kbd>Win</kbd>+<kbd>D</kbd>.
-Click it to show the desktop and click again to bring your windows back. Drag it along the bar to move it.
-
-To keep a notification-area icon on the bar, open quick settings and choose *Pin icons* beside *In the background*.
-You can also use *Settings → Bar → Tray icons*. Pinned icons appear together while their apps are running.
-Drag the group to move it. When space runs out, select the count to see the rest in quick settings.
+Each of these can be handed back to Windows, and anything the search finds can have a shortcut of its own: *Settings → Shortcuts*.
 
 ## Your taskbar always comes back
 
@@ -130,74 +146,45 @@ Replacing a part of the system is only acceptable if it can never leave you with
 - What the taskbar was like is written down **before** it is hidden.
 - A second, tiny process waits for the first. When Smooth quits, crashes or is killed, even together with its process tree, that one
   puts the taskbar back. After a crash it also starts Smooth again, unless it had been running for less than a minute.
-- No system file is touched, nothing is injected into other programs, no administrator rights are needed.
+- No system file is touched and nothing is injected into other programs.
 - If all else fails: `smooth --restore`.
-
-## Getting it
-
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest). It is one file:
-
-```
-smooth.exe --try        beside the Windows taskbar, no keys taken
-smooth.exe              the real thing
-smooth.exe --install    copies it to your programs, with a shortcut
-```
-
-The file is not signed, so Windows may warn about it the first time. To build it yourself, get [Rust](https://rustup.rs) and the
-Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
-
-`--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
-`%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand. They are only deleted if you say so.
-
-Needs Windows 11 on x64. So far it has run on one build of Windows, 26300.
-
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
-it. Smooth is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
-again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
-
-## What it costs
-
-Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, December 2026:
-
-| | |
-|---|---|
-| Program file | 4.2 MB, nothing beside it |
-| From starting it to seeing the bar | 120–150 ms |
-| Private memory, one 1080p screen | 25 MB; 36 MB after Start has shown its apps |
-| Private memory, three screens | 37 MB |
-| Processor while nothing is touched | 0.4–0.9 % of one core (of sixteen), with the memory, processor and disk islands on |
-| The guard process | under 1 MB |
-
-The interface sleeps between events, and the compositor moves things at the refresh rate of each screen without it. Processor
-time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays.
 
 ## Privacy
 
-There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
-day Smooth asks GitHub whether there is a new version. GitHub sees what it sees of every visitor, an address and the name of the program. Everything
-else talks to the network only once you switch it on:
+One thing is on from the start and can be switched off under *Settings → About*: a few times a day Smooth asks GitHub whether there is a new version.
+Everything else talks to the network only once you switch it on:
+
+| | What goes where |
+|---|---|
+| New versions | nothing about you or your computer, to [GitHub](https://github.com/Delido/smooth/releases) |
+| Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
+| GitHub activity | your user name, to GitHub |
+| Calendars, AI plan limits | a request to the addresses you add |
+| Questions to an AI | your question, the conversation so far and the text you selected for it, to Anthropic through Claude Code, or to the Ollama server you entered. If you let Ollama look things up, also what it finds in your calendar, to-dos and add-ons |
+| Add-ons | what you type after the word of one that you switched on, to the server you entered for it |
+| Home Assistant at the clock | every 30 seconds the names of the devices you chose, to your own Home Assistant |
+| Programs | whatever winget and the other package managers ask for |
+
+- What you copied, pictures included, is a folder on your computer and nothing else. What password managers mark as private is left out.
+- Login codes are found in notifications on your computer, and never written to the disk unless you pin one.
+- AI plan limits come from files that Claude, Codex and T3 Code keep on your computer. Smooth never signs in anywhere for them.
+- Tokens and keys are encrypted with your Windows account.
+- What you open often is counted in a file on your computer. This and the clipboard list can be switched off.
+
+## What it costs
+
+Measured with version 0.6 in December 2026, release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300:
 
 | | |
 |---|---|
-| New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
-| Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
-| GitHub activity | your public contributions page, once you enter a user name |
-| Calendars | the `.ics` addresses you add |
-| AI plan limits | the `https://` addresses you add, if any |
-| Questions to an AI | your question, the conversation so far and the text you selected for it, to Anthropic through Claude Code, or to the Ollama server you entered |
-| Add-ons | what you type after the word of one that you switched on, to the server you entered for it |
-
-Login codes are found by looking at notifications on your computer, stay there, and are never written to the disk unless you
-pin one. What you open often is counted in a file on your computer, which can be switched off too. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
-leaves out what password managers mark as private. AI plan limits come from files T3 Code, the Claude app and Codex keep on
-your computer and from the status line of Claude Code, which you can connect and disconnect in the settings; Smooth never
-signs in anywhere for them. The pictures of people in notifications come from the list of notifications Windows keeps, which
-is only read while the home panel, the pill or login codes need it.
+| From starting it to seeing the bar | 120–150 ms |
+| Private memory | 25 MB with one 1080p screen, 37 MB with three |
+| Processor while nothing is touched | 0.4–0.9 % of one core, with the processor, memory and disk islands on |
+| The guard process | under 1 MB |
 
 ## Limits from anywhere
 
-*Settings → AI → Something else* takes the path of a JSON file or an `https://` address. Whatever can write this
-can put a limit on the bar:
+*Settings → AI → Something else* takes the path of a JSON file or an `https://` address. Whatever can write this can put a limit on the bar:
 
 ```json
 {
@@ -211,29 +198,34 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 
 ## Known limits
 
-- Virtual desktops and Win+Tab stay with Windows.
+- Smooth is young. So far it has run on very few computers, all with Windows 11 build 26300.
+- Virtual desktops and <kbd>Win</kbd>+<kbd>Tab</kbd> stay with Windows.
 - Night light and casting have no public interface, so those tiles open the page Windows has for them.
 - While a program that runs as administrator is in front, Windows keeps its keys from normal programs, so the Windows key and
   Alt+Tab behave as usual there.
-- Some parts have only been tested with made-up data, because the computer they were written on does not have the hardware:
-  battery, laptop brightness, joining a Wi-Fi network.
+- Battery, laptop brightness and joining a Wi-Fi network have only been tested with made-up data.
 - Not tried at all: touch screens, input method editors, games in exclusive full screen, ARM64.
 
 ## The code
+
+With [Rust](https://rustup.rs) and the Visual Studio C++ build tools, `cargo build --release` puts the program in `target\release`.
 
 | | |
 |---|---|
 | [`crates/motion`](crates/motion) | springs that can be interrupted at any moment |
 | [`crates/shapes`](crates/shapes) | colours, palettes from a wallpaper, rectangles |
 | [`crates/compose`](crates/compose) | glass, shadows, text and springs on the Windows compositor |
-| [`crates/core`](crates/core) | everything decided without asking Windows; fully unit-tested |
+| [`crates/core`](crates/core) | everything decided without asking Windows; unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
 | [`crates/shell`](crates/shell) | the program |
+| [`addons`](addons) | the add-ons that come with it |
 
-[docs/DESIGN.md](docs/DESIGN.md) explains how it works and why. [CONTRIBUTING.md](CONTRIBUTING.md) says how to change it.
-The film and the banner above are code too: see [`film`](film).
+[docs/DESIGN.md](docs/DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to change it.
 
-## Licence
+## Where it comes from
+
+Smooth was made by [fursonek](https://github.com/fursonek/smooth) and many who helped, and the foundation is theirs. This is a fork with its own releases, changed since
+December 2026. Among other things it adds the search as a list, add-ons, questions to an AI, programs from package managers, shortcuts of one's own, and everything at the clock.
 
 The program is free software under the [GNU GPL, version 3](LICENSE). `motion`, `shapes` and `compose` can be used in anything, under
 MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.

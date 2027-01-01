@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.19.0
+
+### New
+
+- Home Assistant at the clock: choose a temperature, the washing machine or the front door, and its state stands next to the time, or you get a message when it
+  changes, or both. Type `ha` and a name in the search, press Ctrl+K and choose *Show at the clock* or *Tell me when it changes*. What you chose is listed under
+  Settings → Add-ons → Home Assistant.
+- While you are away from the computer such messages wait for you, and then say when it happened.
+- The add-on for Home Assistant also finds text fields, choices and timers.
+
 ## 0.18.0
 
 ### New

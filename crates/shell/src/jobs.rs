@@ -68,6 +68,8 @@ pub enum Msg {
     Addons(Vec<Result<smooth_core::addons::Addon, (String, String)>>, Vec<smooth_core::addons::Addon>),
     /// What was said to the question with this number.
     Talk(u64, smooth_core::talk::Heard),
+    /// How the things of Home Assistant are that were asked for.
+    Things(Vec<smooth_core::things::Now>),
     Models(Result<Vec<smooth_core::talk::Local>, smooth_core::talk::Wrong>),
     /// What one says. Without a number it was not a search.
     Addon(Option<u64>, Result<smooth_core::addons::Answer, String>),

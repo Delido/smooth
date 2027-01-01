@@ -20,6 +20,7 @@ mod state;
 mod surface;
 mod take;
 mod talk;
+mod things;
 mod ui;
 mod uia;
 mod update;

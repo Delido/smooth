@@ -226,6 +226,17 @@ fn curl(more: &[&str]) -> Command {
     c.args(["-q", "-sS", "--connect-timeout", "4", "--proto", "=http,https"]).args(more).args(["-K", "-"]).creation_flags(CREATE_NO_WINDOW.0);
     c
 }
+/// What came back; nothing if nothing did.
+pub fn run_curl(more: &[&str], errand: &str) -> String {
+    let run = || -> std::io::Result<String> {
+        let mut c = curl(more).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+        if let Some(mut i) = c.stdin.take() {
+            i.write_all(errand.as_bytes())?;
+        }
+        Ok(String::from_utf8_lossy(&c.wait_with_output()?.stdout).into_owned())
+    };
+    run().unwrap_or_default()
+}
 /// The way to Ollama.
 struct Door {
     at: String,
@@ -236,14 +247,7 @@ impl Door {
         Some(Door { at: talk::address(&ai.ollama)?, key: secret::show(&ai.ollama_key).unwrap_or_default() })
     }
     fn get(&self, url: &str) -> String {
-        let run = || -> std::io::Result<String> {
-            let mut c = curl(&["-m", "8"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-            if let Some(mut i) = c.stdin.take() {
-                i.write_all(talk::errand(url, &self.key, "").as_bytes())?;
-            }
-            Ok(String::from_utf8_lossy(&c.wait_with_output()?.stdout).into_owned())
-        };
-        run().unwrap_or_default()
+        run_curl(&["-m", "8"], &talk::errand(url, &self.key, ""))
     }
     /// What it has, and the address that answers: its own, or the one behind Open WebUI.
     fn models(&self) -> Result<(String, Vec<Local>), Wrong> {

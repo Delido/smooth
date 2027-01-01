@@ -12,8 +12,8 @@ function Send-Answer($Answer) {
     $out.Flush()
 }
 # A line in the search. -Do takes what can be done with it; the first is what Enter does.
-function Item([string]$Title, [string]$Sub = '', [string]$Glyph = '', [object[]]$Do = @()) {
-    [pscustomobject]@{ title = $Title; sub = $Sub; glyph = $Glyph; do = @($Do) }
+function Item([string]$Title, [string]$Sub = '', [string]$Glyph = '', [object[]]$Do = @(), [string]$Watch = '') {
+    [pscustomobject]@{ title = $Title; sub = $Sub; glyph = $Glyph; watch = $Watch; do = @($Do) }
 }
 # A page, a file or a folder.
 function Open-It([string]$What, [string]$Name = 'Open') { [pscustomobject]@{ name = $Name; open = $What } }

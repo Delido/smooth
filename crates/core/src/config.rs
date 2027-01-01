@@ -204,6 +204,8 @@ pub struct Config {
     pub ai: Ai,
     pub packages: Packages,
     pub addons: Addons,
+    /// Devices and sensors of Home Assistant at the clock.
+    pub things: Vec<Thing>,
     /// Key combinations of one's own, and what each of them is for.
     pub keys: crate::combo::Combos,
 }
@@ -536,6 +538,16 @@ pub struct Addons {
     pub values: BTreeMap<String, String>,
 }
 
+/// One of them: `show` puts its state next to the clock, `tell` sends a message when that changes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Thing {
+    pub id: String,
+    pub name: String,
+    pub show: bool,
+    pub tell: bool,
+}
+
 impl Default for Feeds {
     fn default() -> Self {
         Self { github: String::new(), calendars: vec![], clipboard: true }
@@ -606,6 +618,7 @@ impl Config {
             ai: section(&t, "ai"),
             packages: section(&t, "packages"),
             addons: section(&t, "addons"),
+            things: t.get("things").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.clone().try_into().ok()).collect(),
             keys: section(&t, "keys"),
         };
         c.repair();

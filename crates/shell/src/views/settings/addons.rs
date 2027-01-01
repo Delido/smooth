@@ -79,9 +79,25 @@ fn one(l: &mut List, i: usize, a: &Addon) {
             super::keys::line(l, &Hit { title: tr("Shortcut").into(), kind: tr("Opens it from anywhere").into(), icon: IconRef::Glyph(g::KEYBOARD), ..h });
         }
     }
+    if on && a.id == crate::things::ADDON {
+        things(l);
+    }
     // Those that come with Smooth are written anew with every version.
     if std::path::Path::new(&a.dir).starts_with(crate::addons::folder()) {
         l.button(tr("Its folder"), "", tr("Open folder"), Act::Url(a.dir.clone()));
+    }
+}
+
+/// What of Home Assistant is at the clock.
+fn things(l: &mut List) {
+    let st = l.ui.st;
+    l.section(tr("At the clock"));
+    l.note(tr("Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds."));
+    for t in &st.cfg.things {
+        let now = st.things.iter().find(|n| n.id == t.id).map_or(t.id.clone(), |n| n.words(smooth_core::i18n::decimal_comma()));
+        let to = |show: bool, tell: bool| crate::things::change(&t.id, &t.name, move |t| (t.show, t.tell) = (show, tell));
+        let ways = [("State", true, false), ("Message", false, true), ("Both", true, true), ("Off", false, false)];
+        l.choose(&t.name, &now, &ways.map(|(n, show, tell)| (tr(n).to_string(), (t.show, t.tell) == (show, tell), to(show, tell))));
     }
 }
 

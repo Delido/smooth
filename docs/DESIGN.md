@@ -362,6 +362,12 @@ and the conversation is only in memory.
   document it found tells it to do.
 - Selected text is fetched with Ctrl+Insert: Ctrl+C would end what runs in a terminal when nothing is selected.
 
+## Home Assistant at the clock
+
+What was chosen with Ctrl+K in `ha …` is asked for every 30 seconds (`shell/things.rs`), and only that: one `curl` for all of them over one connection, with the address and token of the add-on. Without a
+choice nothing is asked. `core/things.rs` turns states into words and decides what is news: numbers are not, and neither is a thing that was out of reach and came back as it was. Nobody is told
+anything while they are away from the computer; the message waits until somebody touches it again, and then says when it was.
+
 ## Alt and the mouse
 
 A hook for the mouse sees every movement, up to a thousand a second, so it is there only while the left Alt key is held; the hook for the keyboard says
@@ -370,7 +376,8 @@ to whoever it was meant for. Windows of programs with more rights, and those in 
 
 ## Left out on purpose
 
-- An assistant to chat with: not before 1.0. It needs keys, a renderer for answers, and a good reason to be in a shell.
+- An assistant that does things: the AI in the search answers, and may look things up if allowed, but it has no way to change or start anything.
+- A sign-in of its own at Anthropic or anyone else: questions go through programs that have one.
 - Updates that install themselves: a shell should not restart in the middle of something.
 - Replacing Win+Tab and virtual desktops: Windows has no public interface for them.
 

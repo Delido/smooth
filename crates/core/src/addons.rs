@@ -66,6 +66,8 @@ pub struct Item {
     pub title: String,
     pub sub: String,
     pub glyph: String,
+    /// What it is called where its state can be asked for again. So it can be shown at the clock.
+    pub watch: String,
     /// Names and what they do. The first is what Enter does.
     pub deeds: Vec<(String, Deed)>,
 }
@@ -102,7 +104,7 @@ pub fn answer(text: &str) -> Result<Answer, String> {
         Some((words(d, "name"), what))
     };
     let item = |i: &Value| {
-        let i = Item { title: words(i, "title"), sub: words(i, "sub"), glyph: words(i, "glyph"), deeds: i["do"].as_array().into_iter().flatten().filter_map(deed).collect() };
+        let i = Item { title: words(i, "title"), sub: words(i, "sub"), glyph: words(i, "glyph"), watch: words(i, "watch"), deeds: i["do"].as_array().into_iter().flatten().filter_map(deed).collect() };
         (!i.title.is_empty()).then_some(i)
     };
     Ok(Answer { items: v["items"].as_array().into_iter().flatten().filter_map(item).take(MOST).collect(), say: words(&v, "say") })

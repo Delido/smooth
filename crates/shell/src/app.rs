@@ -82,6 +82,8 @@ pub enum Tick {
     Rescan,
     Weather,
     Calendars,
+    /// How are the things at the clock?
+    Things,
     Github,
     Limits,
     Agents,
@@ -242,6 +244,7 @@ pub struct App {
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub fetching: Option<crate::talk::Fetching>,
+    pub things: crate::things::Things,
     pub flight: Option<crate::clips::Flight>,
     pub shots: smooth_core::stash::ShotOffers,
     /// What Windows shows the volume in, and whether the pill does it instead.
@@ -363,6 +366,7 @@ impl App {
             switch_all: vec![],
             pasting: None,
             fetching: None,
+            things: Default::default(),
             flight: None,
             shots: Default::default(),
             bubble: Default::default(),
@@ -402,7 +406,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Things, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
         // Signing in is busy enough.
@@ -737,6 +741,7 @@ impl App {
                     self.after(Tick::Calendars, 30 * 60_000);
                 }
             }
+            Tick::Things => self.ask_things(),
             Tick::Github => {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
@@ -844,7 +849,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Things, Tick::Github] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -1206,6 +1211,7 @@ impl App {
             }
             Msg::Addons(own, shipped) => self.found_addons(own, shipped),
             Msg::Talk(turn, h) => self.talk_said(turn, h),
+            Msg::Things(v) => self.things_are(v),
             Msg::Models(v) => {
                 self.st.models = Some(v);
                 self.dirty |= topic::VIEW;
@@ -2471,6 +2477,11 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.things != now.things || was.addons != now.addons {
+            self.later(Tick::Things, 0);
+            self.refresh_search();
+            self.dirty |= topic::CLOCK;
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

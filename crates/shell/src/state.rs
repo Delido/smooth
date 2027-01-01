@@ -436,6 +436,8 @@ pub enum To {
     Share,
     /// The list of notifications.
     Notes,
+    /// Home Assistant in the search.
+    Things,
     /// Something that has arrived.
     File(String),
 }
@@ -709,6 +711,8 @@ pub struct State {
     pub accounts: Vec<Plan>,
     pub found: crate::jobs::Found,
     pub github: Vec<(Date, u8, u32)>,
+    /// How those at the clock are, as far as anybody knows.
+    pub things: Vec<smooth_core::things::Now>,
     pub update: Update,
     pub programs: Programs,
     pub share: Share,
@@ -814,6 +818,7 @@ impl State {
             volume_until: None,
             tray: vec![],
             weather: None,
+            things: vec![],
             towns: vec![],
             events: vec![],
             own: vec![],
