@@ -3,6 +3,22 @@ word = "book"
 glyph = "book"
 about = "Pages, chapters and books of your wiki"
 
+[[tabs]]
+name = "Pages"
+glyph = "file"
+
+[[tabs]]
+key = "books"
+name = "Books"
+glyph = "book"
+whole = true
+
+[[tabs]]
+key = "shelves"
+name = "Shelves"
+glyph = "folder"
+whole = true
+
 [[settings]]
 key = "server"
 name = "Address"

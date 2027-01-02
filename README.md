@@ -74,16 +74,19 @@ is off until you switch it on under *Settings → AI*.
 
 ### Add-ons
 
-Type the word of an add-on, a space, and what you are looking for. Each is switched on and set up under *Settings → Add-ons*.
+![Machines of a Proxmox server in the search, with the load of the chosen one next to them](docs/images/addon.jpg)
+
+Type the word of an add-on, a space, and what you are looking for. Most have several lists side by side, show what they know about the chosen line next to it, and
+with <kbd>Ctrl</kbd>+<kbd>K</kbd> everything that can be done with it. Each is switched on and set up under *Settings → Add-ons*.
 
 | | |
 |---|---|
-| Home Assistant | switch lights and devices, start scenes, read sensors |
+| Home Assistant | lights with brightness and colour, heating, blinds, music, scenes, sensors and batteries, by room |
 | SSH, trace | connect to your computers; follow the way to a server |
-| GitHub, OneDev | repositories, pull requests, issues; builds too in OneDev |
-| Proxmox | virtual machines and containers |
-| Paperless-ngx, BookStack | find documents and pages |
-| Jellyfin | find films and series |
+| GitHub, OneDev | repositories, pull requests, issues, builds; write an issue, merge, run a build again |
+| Proxmox | virtual machines and containers, their load, snapshots and backups; storage and servers |
+| Paperless-ngx, BookStack | find documents and pages, clear the inbox, upload a file, write a page |
+| Jellyfin | films and series with their posters, what to continue, and who is watching what |
 | RunAsAdmin | requests for administrator rights from the children's computers |
 
 They are small PowerShell scripts, and [you can write your own](docs/ADDONS.md). For a page with a search, a word and its address are enough.

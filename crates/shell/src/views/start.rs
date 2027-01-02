@@ -5,7 +5,7 @@ use crate::ui::*;
 use smooth_compose::{Align, TextStyle};
 use smooth_core::color::Color;
 use smooth_core::config::Start;
-use smooth_core::i18n::tr;
+use smooth_core::i18n::{text, tr};
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
@@ -50,8 +50,12 @@ fn searching(st: &State) -> bool {
 fn talks(st: &State) -> bool {
     crate::talk::meant(st, st.draft(Field::Search)).is_some()
 }
+/// The lists of an add-on take each other's place.
+pub fn list_key(st: &State) -> String {
+    crate::addons::meant(st, st.draft(Field::Search)).map_or(String::new(), |(a, _)| format!("{}{}{}{:?}", a.id, st.asked.tab, st.asked.path.len(), st.asked.sheet.is_some()))
+}
 pub fn as_list(st: &State) -> bool {
-    st.cfg.search.start == Start::List || talks(st)
+    st.cfg.search.start == Start::List || talks(st) || crate::addons::meant(st, st.draft(Field::Search)).is_some()
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -116,11 +120,11 @@ fn ways() -> [(char, &'static str, Act); 3] {
 }
 
 /// The headings and results from top to bottom.
-fn lay(st: &State) -> (Vec<(Option<&'static str>, f32)>, f32) {
+fn lay(st: &State) -> (Vec<(Option<&str>, f32)>, f32) {
     let (mut y, mut group) = (0.0, "");
     let rows = st.results.iter().map(|h| {
-        let head = (h.group != group).then_some(h.group);
-        group = h.group;
+        let head = (h.group != group && !h.group.is_empty()).then_some(h.group.as_str());
+        group = &h.group;
         let at = y;
         y += ITEM + if head.is_some() { HEAD } else { 0.0 };
         (head, at)
@@ -132,11 +136,12 @@ fn list(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     let mut top = a.cut_top(TOP).inset(16.0, 0.0);
-    let addon = crate::addons::meant(st, st.draft(Field::Search)).map(|x| x.0);
+    let inside = crate::addons::meant(st, st.draft(Field::Search));
+    let addon = inside.map(|x| x.0);
     let talks = talks(st);
     let left = top.cut_left(26.0);
     if addon.is_some() || talks {
-        ui.icon_button(left.center(30.0, 30.0).offset(-2.0, 0.0), g::BACK, tr("Back"), Act::Ask(String::new()));
+        ui.icon_button(left.center(30.0, 30.0).offset(-2.0, 0.0), g::BACK, tr("Back"), if addon.is_some() { Act::AddonBack } else { Act::Ask(String::new()) });
     } else {
         ui.p.icon(g::SEARCH, left, 17.0, c.dim);
     }
@@ -146,12 +151,28 @@ fn list(ui: &mut Ui) {
     s.role = Role::Field;
     s.glow = None;
     ui.edit(top, Field::Search, hint, 17.0);
+    if let Some((a, "")) = inside {
+        // What is going to be searched, for as long as nothing is.
+        let list = st.asked.path.last().map(|p| p.title.as_str()).or(a.is.tabs.get(st.asked.tab).filter(|_| st.asked.tab > 0).map(|t| text(&t.name)));
+        top.cut_left(ui.p.measure(st.draft(Field::Search), 17.0, 400) + 8.0);
+        ui.text(&tr("Search in {}").replace("{}", list.unwrap_or(&a.is.name)), top, 15.0, 400, c.faint);
+    }
     ui.p.fill(rect(a.x, a.y, a.w, 1.0), 0.0, c.line);
     let mut foot = a.cut_bottom(FOOT);
     ui.p.fill(rect(foot.x, foot.y, foot.w, 1.0), 0.0, c.line);
     foot = foot.inset(12.0, 0.0);
+    let sheet = addon.and(st.asked.sheet.as_ref());
+    if let Some(x) = addon.filter(|x| sheet.is_none() && (!st.asked.path.is_empty() || x.is.tabs.len() > 1)) {
+        let r = a.cut_top(super::addon::STRIP).inset(12.0, 0.0);
+        super::addon::strip(ui, x, r);
+        a.y -= 4.0;
+        a.h += 4.0;
+    }
     let mut a = a.inset(8.0, 6.0);
-    if let Some(h) = st.results.get(st.selected).filter(|_| looks(st)) {
+    if let Some(s) = sheet {
+        super::addon::sheet(ui, s, a);
+    }
+    if let Some(h) = st.results.get(st.selected).filter(|_| sheet.is_none() && looks(st)) {
         let side = a.cut_right(SIDE.min(a.w * 0.42)).inset(2.0, 4.0);
         a.cut_right(8.0);
         ui.card(side);
@@ -167,7 +188,8 @@ fn list(ui: &mut Ui) {
         q.cut_top(4.0);
         beginning(ui, &st.talk.about, q);
     }
-    if talks && !st.talk.turns.is_empty() {
+    if sheet.is_some() {
+    } else if talks && !st.talk.turns.is_empty() {
         let w = a.w;
         ui.out.body = Some((a, conversation(ui, rect(a.x, a.y, w, 0.0), false)));
     } else if talks && st.results.is_empty() {
@@ -183,7 +205,14 @@ fn list(ui: &mut Ui) {
         ui.icon_button(foot.cut_left(36.0).center(32.0, 32.0), gl, l, act).tip = Some(l.into());
     }
     foot.cut_left(10.0);
-    let Some(h) = st.results.get(st.selected) else { return };
+    if let Some(note) = addon.and(st.asked.note.as_ref()) {
+        let r = foot.cut_left(foot.w * 0.45);
+        match note {
+            None => ui.text(tr("Working…"), r, 12.5, 600, c.dim),
+            Some((t, good)) => ui.text(t, r, 12.5, 600, if *good { c.good } else { c.bad }),
+        }
+    }
+    let Some(h) = st.results.get(st.selected).filter(|_| sheet.is_none()) else { return };
     let mut button = |label: &str, keys: &str, strong: bool, act: Act| {
         // The arrow is drawn small by the typeface.
         let size = if strong { 17.0 } else { 11.0 };
@@ -199,19 +228,21 @@ fn list(ui: &mut Ui) {
         foot.cut_right(4.0);
     };
     button(tr("Actions"), "Ctrl K", false, Act::Open(What::Menu(crate::search::menu_of(h, st.selected))));
-    button(&h.verb, "↵", true, Act::Result(st.selected));
+    if !matches!(h.act, Act::None) {
+        button(&h.verb, "↵", true, Act::Result(st.selected));
+    }
     if talks {
         ui.text(if st.talk.from.is_empty() { tr("AI") } else { &st.talk.from }, foot, 12.5, 400, c.faint);
     }
-    if let Some(a) = addon {
+    if let Some(a) = addon.filter(|_| st.asked.note.is_none()) {
         ui.text(if busy { tr("Looking around…") } else { &a.is.name }, foot, 12.5, 400, c.faint);
     }
 }
-/// Whether there is a closer look at the results. The whole time while typing, so that nothing jumps; what add-ons say
-/// is only lines.
+/// Whether there is a closer look at the results. The whole time while typing, so that nothing jumps; for what add-ons
+/// say, if they say more than lines.
 fn looks(st: &State) -> bool {
     let q = st.draft(Field::Search);
-    searching(st) && !q.trim_start().starts_with('>') && crate::search::is_plain(st, q)
+    searching(st) && !q.trim_start().starts_with('>') && (crate::search::is_plain(st, q) || st.results.iter().any(|h| h.item.as_ref().is_some_and(|i| i.has_more())))
 }
 fn beginning(ui: &mut Ui, t: &str, a: Rect) {
     let t: String = t.chars().take(1800).collect();
@@ -250,6 +281,9 @@ fn conversation(ui: &mut Ui, a: Rect, draw: bool) -> f32 {
 }
 fn closer(ui: &mut Ui, h: &Hit, a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    if let Some(i) = &h.item {
+        return super::addon::details(ui, h, i, a);
+    }
     match (&h.act, &h.icon) {
         (Act::Paste(id), _) => {
             if let Some(i) = st.stash.get(*id) {
@@ -346,8 +380,21 @@ fn list_body(ui: &mut Ui) {
             continue;
         }
         let mut r = q.inset(10.0, 0.0);
-        ui.picture(&h.icon, r.cut_left(26.0).center(24.0, 24.0));
+        let pic = r.cut_left(26.0);
+        let own = h.item.as_ref().and_then(|i| super::addon::picture_key(st, i)).and_then(|k| st.icon(&k));
+        match own {
+            Some(b) => {
+                let (w, h) = (b.w as f32, b.h as f32);
+                let k = (28.0 / w).min(32.0 / h);
+                ui.p.image(&b, pic.center(w * k, h * k), 4.0, 1.0);
+            }
+            None => ui.picture(&h.icon, pic.center(24.0, 24.0)),
+        }
         r.cut_left(12.0);
+        if let Some(i) = &h.item {
+            let w = super::addon::tag(ui, i, r);
+            r.cut_right(if w > 0.0 { w + 10.0 } else { 0.0 });
+        }
         if !h.kind.is_empty() {
             let w = ui.p.measure(&h.kind, 12.0, 400) + 4.0;
             ui.right(&h.kind, r.cut_right(w), 12.0, 400, c.faint);

@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.20.0
+
+### New
+
+- Add-ons show much more. Next to the list is what is known about the chosen line: a picture, its state, numbers with bars, and text. Lines stand under
+  headings and have a coloured word at their end that says how they are.
+- An add-on can have several lists side by side. Change between them with Ctrl+Tab or the arrow keys. Each can be found in the search by its name, and can have a
+  shortcut of its own.
+- Before something is switched off or deleted you are asked, and where something has to be filled in there is a form for it. The search stays open afterwards and
+  shows how it is now. Ctrl+R asks once more.
+- Proxmox: load of every machine, snapshots, backups, what is in the storage, the servers, and what was done lately.
+- Home Assistant: brightness, colour, temperature, position, volume and programmes, sorted by room, with lists for lights, climate, blinds, media, scenes, sensors and
+  batteries, and one to tell Assist something in your own words.
+- GitHub: what waits for you, notifications, builds, and what is in a repository. Write issues and comments, close, merge, and run a build again.
+- OneDev: lists for issues, pull requests, builds and projects. Write an issue, change its state, run a build again or stop it.
+- Paperless: a picture and the text of each document, the inbox, similar documents, changing title, sender and date, and uploading a file from your computer.
+- BookStack: books, shelves, reading a page in the search, and writing a new one.
+- Jellyfin: posters and descriptions, episodes, what to continue, who is watching what, and the tasks of the server.
+- RunAsAdmin: what children ask for stands on top, and a program can lose its permission again.
+
 ## 0.19.1
 
 ### Fixed

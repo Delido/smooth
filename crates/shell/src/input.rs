@@ -644,6 +644,7 @@ impl App {
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
         match self.panel()? {
+            What::Start if self.st.asked.sheet.is_some() => None,
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Programs => Some(Field::Programs),
@@ -763,6 +764,11 @@ impl App {
             self.set_field(self.home_field());
         }
         let Some(f) = self.st.field else { return };
+        if let Field::Form(i) = f {
+            if crate::pages::is_choice(&self.st, i) {
+                return self.letter_in_sheet(i, c);
+            }
+        }
         self.show_focus(None);
         self.st.drafts.entry(f).or_default().insert(c.encode_utf8(&mut [0; 4]));
         self.dirty |= topic::EDIT;
@@ -775,11 +781,14 @@ impl App {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 // A list that begins anew is seen from its beginning.
                 self.reveal = true;
-                match crate::addons::meant(&self.st, self.st.draft(f)).map(|(a, _)| a.is.whole) {
+                match crate::addons::meant(&self.st, self.st.draft(f)).map(|(a, _)| a.is.is_whole(&self.st.asked.page_of(a))) {
                     // It is asked once, and the rest is found in what it said.
                     Some(true) => self.later(Tick::Addon, 0),
                     Some(false) => self.later(Tick::Addon, 250),
-                    None => self.later(Tick::Files, 120),
+                    None => {
+                        self.st.asked.leave();
+                        self.later(Tick::Files, 120)
+                    }
                 }
                 self.dirty |= topic::SEARCH;
             }
@@ -805,6 +814,9 @@ impl App {
         }
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && (!self.st.draft(Field::Search).trim().is_empty() || self.st.cfg.search.start == StartLook::List);
+        if !menu && self.focus.is_none() && self.addon_key(k, ctrl, shift) {
+            return;
+        }
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
@@ -828,7 +840,7 @@ impl App {
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_K if ctrl && self.panel() == Some(&What::Start) => return if menu { self.close_menu() } else { self.hit_menu() },
             VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
-                let list = self.st.cfg.search.start == StartLook::List;
+                let list = crate::views::start::as_list(&self.st);
                 let n = if list { self.st.results.len() } else { self.st.results.len().min(crate::views::start::ROWS) };
                 if n > 0 {
                     let (at, page) = (self.st.selected, crate::views::start::PAGE);

@@ -185,6 +185,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             What::Start
         }
+        "answer" | "answer-sheet" => {
+            crate::addons::demo_answer(st, name.ends_with("sheet"))?;
+            What::Start
+        }
         "settings-keys" => {
             st.addons = crate::addons::demo();
             st.cfg.addons.on = vec!["ssh".into(), "onedev".into()];

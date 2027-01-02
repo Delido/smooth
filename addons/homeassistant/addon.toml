@@ -4,6 +4,50 @@ glyph = "E80F"
 about = "Switch lights and devices, start scenes, read sensors"
 whole = true
 
+[[tabs]]
+name = "Everything"
+
+[[tabs]]
+key = "light"
+name = "Lights"
+glyph = "E793"
+
+[[tabs]]
+key = "climate"
+name = "Climate"
+glyph = "E9CA"
+
+[[tabs]]
+key = "cover"
+name = "Blinds"
+glyph = "E7E8"
+
+[[tabs]]
+key = "media"
+name = "Media"
+glyph = "E768"
+
+[[tabs]]
+key = "scene"
+name = "Scenes"
+glyph = "picture"
+
+[[tabs]]
+key = "sensor"
+name = "Sensors"
+glyph = "E9D9"
+
+[[tabs]]
+key = "battery"
+name = "Batteries"
+glyph = "E83F"
+
+[[tabs]]
+key = "assist"
+name = "Assist"
+glyph = "E720"
+whole = false
+
 [[settings]]
 key = "server"
 name = "Address"

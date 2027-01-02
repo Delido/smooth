@@ -3,6 +3,20 @@ word = "paper"
 glyph = "file"
 about = "Documents in Paperless-ngx, by what is written in them"
 
+[[tabs]]
+name = "Documents"
+
+[[tabs]]
+key = "inbox"
+name = "Inbox"
+glyph = "E715"
+
+[[tabs]]
+key = "upload"
+name = "Upload"
+glyph = "E898"
+whole = true
+
 [[settings]]
 key = "server"
 name = "Address"

@@ -355,7 +355,14 @@ impl App {
                 let _ = std::fs::create_dir_all(crate::addons::folder());
                 self.act(Act::Url(crate::addons::folder().to_string_lossy().into_owned()), at);
             }
-            Act::Again(id, words) => self.addon_again(&id, words),
+            Act::Again(id, words) => self.addon_does(&id, smooth_core::addons::Question { act: words, page: self.st.asked.page.clone(), ..Default::default() }),
+            Act::AddonTab(id, tab) => self.addon_tab(&id, tab, at),
+            Act::AddonGo(page, title) => self.addon_go(page, title),
+            Act::AddonBack => self.addon_back(),
+            Act::AddonFresh => self.addon_fresh(),
+            Act::AddonForm(title, verb, form) => self.open_sheet(title, verb, form),
+            Act::FormSend => self.send_sheet(),
+            Act::FormPick(i, v) => self.pick_in_sheet(i, v),
             Act::Tile(part) => self.tile(part),
             Act::Awake(secs) => {
                 if self.panel() == Some(&What::Start) {
@@ -659,6 +666,7 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips | Field::Keys => {}
+            Field::Form(_) => self.send_sheet(),
             Field::Programs => self.after(Tick::Packages, 0),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();

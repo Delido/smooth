@@ -53,15 +53,18 @@ $terminal = [bool](Get-Command wt.exe -ErrorAction SilentlyContinue)
 function In-Terminal([string]$Program, [string]$Name, [string]$Label) {
     if ($terminal) { Run-It 'wt.exe' @('new-tab', '--title', $Name, $Program, $Name) $Label } else { Run-It "$Program.exe" @($Name) $Label }
 }
-foreach ($name in $hosts.Keys) {
+# What belongs together stands together, in the order of the file.
+$groups = @($hosts.Keys | ForEach-Object { [string]$hosts[$_].group } | Select-Object -Unique)
+foreach ($name in @($groups | ForEach-Object { $g = $_; $hosts.Keys | Where-Object { [string]$hosts[$_].group -eq $g } })) {
     $h = $hosts[$name]
     $at = (@($h['user'], $h['hostname']) | Where-Object { $_ }) -join '@'
-    $sub = (@($at, $h['description'], $h['group'], $h['tags']) | Where-Object { $_ }) -join ' · '
+    $sub = (@($at, $h['description']) | Where-Object { $_ }) -join ' · '
     $tunnel = $h['sessiontype'] -eq 'none'
     $do = @(In-Terminal 'ssh' $name 'Connect')
     if ($h['web'] -match '^https?://') { $do += Open-It $h['web'] 'Open in the browser' }
     if (-not $tunnel) { $do += In-Terminal 'sftp' $name 'Files (SFTP)' }
     $do += Copy-It "ssh $name" 'Copy the command'
     if ($h['hostname']) { $do += Copy-It $h['hostname'] 'Copy the address' }
-    Item $name $sub $(if ($tunnel) { 'link' } else { 'server' }) $do
+    $facts = (Fact 'Address' $h['hostname']), (Fact 'User' $h['user']), (Fact 'Port' $h['port']), (Fact 'Key file' $h['identityfile']), (Fact 'By way of' $h['proxyjump']), (Fact 'Forwarding' $h['localforward']), (Fact 'Tags' $h['tags']), (Fact 'Web' $h['web'])
+    Item $name $sub $(if ($tunnel) { 'link' } else { 'server' }) $do -Section $h['group'] -Tag $(if ($tunnel) { 'Tunnel' }) -Facts $facts -Text $h['description']
 }

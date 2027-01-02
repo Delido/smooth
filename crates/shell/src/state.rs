@@ -154,6 +154,8 @@ pub enum Field {
     Secret(u8, u8),
     /// The search for something that gets a shortcut.
     Keys,
+    /// What an add-on wants to know before it does something.
+    Form(u8),
 }
 impl Field {
     pub fn secret(self) -> bool {
@@ -279,6 +281,16 @@ pub enum Act {
     Run(String, Vec<String>),
     /// Have the script of an add-on do something.
     Again(String, String),
+    /// One of the lists of an add-on, by its number.
+    AddonTab(String, usize),
+    /// A list behind a line, and what it is called.
+    AddonGo(String, String),
+    AddonBack,
+    AddonFresh,
+    /// Ask before something is done: the line it is about, and what that is called.
+    AddonForm(String, String, Rc<smooth_core::addons::Form>),
+    FormSend,
+    FormPick(u8, String),
     /// Switch an add-on on or off.
     Addon(String, bool),
     /// The page of one add-on, or of all.
@@ -353,7 +365,9 @@ pub struct Hit {
     /// Under what it is remembered how often this is used; empty when it is not.
     pub key: String,
     /// The heading it stands under while nothing is typed.
-    pub group: &'static str,
+    pub group: String,
+    /// What an add-on has said about it.
+    pub item: Option<Rc<smooth_core::addons::Item>>,
 }
 
 /// What can be said to the AI, and done with what it says.
@@ -393,17 +407,7 @@ impl Talk {
         self.turns.last().filter(|_| !self.busy && self.wrong.is_none()).map(|t| t.said.as_str()).filter(|s| !s.is_empty())
     }
 }
-/// What an add-on was asked last, and what it said.
-#[derive(Clone, Debug, Default)]
-pub struct Asked {
-    pub id: String,
-    pub query: String,
-    pub turn: u64,
-    pub busy: bool,
-    /// Since the search was opened.
-    pub fresh: bool,
-    pub got: Option<Result<Vec<smooth_core::addons::Item>, String>>,
-}
+pub use crate::pages::Asked;
 
 #[derive(Clone, Debug)]
 pub struct Timer {
@@ -729,6 +733,8 @@ pub struct State {
     /// Folders that are none, and why.
     pub addons_broken: Vec<(String, String)>,
     pub asked: Asked,
+    /// What add-ons have said, by their name, the list and what was looked for: shown until they say it again.
+    pub heard: HashMap<(String, String, String), Vec<Rc<smooth_core::addons::Item>>>,
     pub talk: Talk,
     /// What Ollama has, when somebody looked.
     pub models: Option<Result<Vec<smooth_core::talk::Local>, smooth_core::talk::Wrong>>,
@@ -841,6 +847,7 @@ impl State {
             addons: vec![],
             addons_broken: vec![],
             asked: Asked::default(),
+            heard: HashMap::new(),
             talk: Talk::default(),
             models: None,
             addon_open: None,

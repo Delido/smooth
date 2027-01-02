@@ -51,8 +51,15 @@ foreach ($h in $path) {
     $t = @($times["$($h.ip)"])
     # A router in between may keep silent and still pass everything on. Only at the end that is a loss.
     $goal = -not $h.n -or $h.n -eq $last
-    $sub = if ($t.Count) { "$([Math]::Round(($t | Measure-Object -Average).Average)) ms · max $(($t | Measure-Object -Maximum).Maximum) ms · $([Math]::Round(100 * ($tries - $t.Count) / $tries)) % loss" } elseif ($goal) { '100 % loss' } else { '' }
+    $lost = ($tries - $t.Count) / $tries
+    $tag, $tone = if (-not $t.Count) { if ($goal) { 'No answer', 'bad' } else { 'Silent', '' } } else { "$([Math]::Round(($t | Measure-Object -Average).Average)) ms", $(if ($lost) { 'wait' } else { 'good' }) }
+    $facts = @(Fact 'Address' "$($h.ip)"; Fact 'Name' $(if ($h.name -ne "$($h.ip)") { $h.name }))
+    if ($t.Count) {
+        $of = $t | Measure-Object -Average -Minimum -Maximum
+        $facts += @(Gap; Fact 'Average' "$([Math]::Round($of.Average)) ms"; Fact 'Fastest' "$($of.Minimum) ms"; Fact 'Slowest' "$($of.Maximum) ms")
+    }
+    if ($t.Count -or $goal) { $facts += Fact 'Loss' "$([Math]::Round(100 * $lost)) %" $lost }
     $glyph = if ($t.Count -eq $tries) { 'ok' } elseif ($t.Count -or -not $goal) { 'wait' } else { 'bad' }
     $title = if ($h.name -and $h.name -ne "$($h.ip)") { "$n$($h.name)" } else { "$n$($h.ip)" }
-    Item $title ((@($(if ($title -ne "$n$($h.ip)") { "$($h.ip)" }), $sub) | Where-Object { $_ }) -join ' · ') $glyph @((Copy-It "$($h.ip)" 'Copy the address'), (Run-It 'ping.exe' @('-t', "$($h.ip)") 'Keep asking (ping)'))
+    Item $title $(if ($title -ne "$n$($h.ip)") { "$($h.ip)" }) $glyph @((Copy-It "$($h.ip)" 'Copy the address'), (Run-It 'ping.exe' @('-t', "$($h.ip)") 'Keep asking (ping)')) -Tag $tag -Tone $tone -Facts $facts
 }

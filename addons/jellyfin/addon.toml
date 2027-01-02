@@ -3,6 +3,33 @@ word = "jelly"
 glyph = "E8B2"
 about = "Films and series in your library"
 
+[[tabs]]
+name = "Library"
+
+[[tabs]]
+key = "resume"
+name = "Continue watching"
+glyph = "E768"
+whole = true
+
+[[tabs]]
+key = "next"
+name = "Next up"
+glyph = "E893"
+whole = true
+
+[[tabs]]
+key = "now"
+name = "Playing now"
+glyph = "person"
+whole = true
+
+[[tabs]]
+key = "tasks"
+name = "Tasks"
+glyph = "wait"
+whole = true
+
 [[settings]]
 key = "server"
 name = "Address"

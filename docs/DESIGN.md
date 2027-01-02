@@ -334,9 +334,10 @@ Every file is written next to the old one and then swapped in, so a power cut le
 
 - `smooth --try` starts beside the taskbar and takes no keys.
 - `smooth --render <view> out.png [light] [pl|ru] [scale=1.5] [wall=picture.jpg]` paints one view with made-up data and no window: `bar`, `home`,
-  `month`, `notes`, `day`, `start`, `start-tiles`, `start-addon`, `start-text`, `start-picture`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
+  `month`, `notes`, `day`, `start`, `start-tiles`, `start-addon`, `answer`, `answer-sheet`, `start-text`, `start-picture`, `search`, `clips`, `clips-pictures`, `shot`, `quick`, `wifi`, `sound`, `weather`, `switcher`, `settings-look`, `widget-ai`, `pill-timer`, `update`, `updating`…
 - `smooth --render layers <folder> <view>…` takes views apart: the content without the glass, icons on their own, and `layers.json` with where it all goes.
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. Pictures and the film are put together from these.
+- `answer` and `answer-sheet` show what an add-on said: `SMOOTH_ANSWER` is a file with `{"addon": "proxmox", "tab": 0, "selected": 1, "answer": {…}}`.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
 - `SMOOTH_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
@@ -346,7 +347,10 @@ Every file is written next to the old one and then swapped in, so a power cut le
 [ADDONS.md](ADDONS.md) says how to write one. An add-on is a program that gets a question as JSON on its standard input and prints an answer; no code
 of others runs in Smooth itself. It is started only when its word is in the search, 20 seconds at most, and a new question ends the old one. Settings go through
 the standard input because a command line can be read by every other program. Secrets are kept with DPAPI in `config.toml`, never in plain text.
-What an answer may do is a short list: open, copy, run, ask again. It happens only when the user chooses it.
+What an answer may do is a short list: open, copy, run, show another list, ask again. It happens only when the user chooses it, and a script can have a question or
+some fields put before it. Where the user is within an add-on is kept in `shell/pages.rs`: the tab, the way through the lists, the sheet with the fields. The last
+answer of each list is kept in memory, so it is there at once and is replaced when the new one comes. Pictures are loaded with the headers of the add-on, but only
+from addresses that begin with its own, so a token goes nowhere else. Words of the scripts are translated; what the user named is not (`Item -Own` tells them apart).
 
 ## Questions to an AI
 

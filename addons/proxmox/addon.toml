@@ -4,6 +4,23 @@ glyph = "server"
 about = "Virtual machines and containers: console, start, shut down"
 whole = true
 
+[[tabs]]
+name = "Machines"
+
+[[tabs]]
+key = "storage"
+name = "Storage"
+glyph = "EDA2"
+
+[[tabs]]
+key = "nodes"
+name = "Servers"
+
+[[tabs]]
+key = "tasks"
+name = "Activity"
+glyph = "wait"
+
 [[settings]]
 key = "server"
 name = "Address"

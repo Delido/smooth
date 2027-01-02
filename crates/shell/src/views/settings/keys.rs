@@ -31,7 +31,8 @@ fn gone(key: &str) -> Hit {
         more: vec![],
         score: 0,
         key: key.into(),
-        group: "",
+        group: String::new(),
+        item: None,
     }
 }
 

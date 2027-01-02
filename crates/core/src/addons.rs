@@ -15,7 +15,19 @@ pub struct Manifest {
     pub run: Vec<String>,
     /// It always answers with everything it has, and Smooth searches in that.
     pub whole: bool,
+    /// Several lists under one word. The first is the one it begins with.
+    pub tabs: Vec<Tab>,
     pub settings: Vec<Setting>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Tab {
+    /// What the script finds in `$page`.
+    pub key: String,
+    pub name: String,
+    pub glyph: String,
+    /// Where this differs from the others.
+    pub whole: Option<bool>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -47,7 +59,17 @@ impl Manifest {
         if m.settings.iter().any(|s| s.key.is_empty() || !s.key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) {
             return Err("settings.key?".into());
         }
+        if m.tabs.iter().enumerate().any(|(i, t)| t.name.is_empty() || m.tabs[..i].iter().any(|o| o.key == t.key)) {
+            return Err("tabs.key, tabs.name?".into());
+        }
         Ok(m)
+    }
+    /// Whether all there is comes at once on this page. On one that was opened from a line it always does.
+    pub fn is_whole(&self, page: &str) -> bool {
+        match self.tabs.iter().find(|t| t.key == page) {
+            Some(t) => t.whole.unwrap_or(self.whole),
+            None => self.whole || !page.is_empty(),
+        }
     }
 }
 
@@ -60,14 +82,71 @@ pub enum Deed {
     Run(String, Vec<String>),
     /// The script itself, with these words.
     Again(String),
+    /// Another list of the script, which these words stand for.
+    Page(String),
+    /// The script itself, but something is asked before: for values, or only whether that is really meant.
+    Form(Form),
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Form {
+    /// What the script is called with.
+    pub words: String,
+    /// The question. With one, and without fields, something is about to happen that somebody might regret.
+    pub sure: String,
+    pub fields: Vec<Input>,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Input {
+    pub key: String,
+    pub name: String,
+    pub value: String,
+    /// Values to choose from, and what they are called. Without any, one types.
+    pub options: Vec<(String, String)>,
+    pub optional: bool,
+}
+impl Form {
+    /// The first field that still has to be filled in. Among choices, nothing may be one of them.
+    pub fn missing(&self, value: impl Fn(usize) -> String) -> Option<usize> {
+        self.fields.iter().enumerate().position(|(i, f)| !f.optional && value(i).trim().is_empty() && !f.options.iter().any(|o| o.0.is_empty()))
+    }
+}
+/// How things are, and so which colour says it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    Bad,
+    Wait,
+    Accent,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fact {
+    /// Without a name and a value it is a gap.
+    pub name: String,
+    pub value: String,
+    /// How much of it is used, 0-1: drawn as a bar.
+    pub part: Option<f32>,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
     pub title: String,
+    /// The title is a word of the add-on and may be translated. Otherwise it is the user's, who may call a list "Search".
+    pub own: bool,
     pub sub: String,
     pub glyph: String,
     /// What it is called where its state can be asked for again. So it can be shown at the clock.
     pub watch: String,
+    /// The heading it stands under.
+    pub section: String,
+    /// A word at the end of the line, and how good that is.
+    pub tag: String,
+    pub tone: Tone,
+    /// A file or an address.
+    pub picture: String,
+    /// What is next to the list while it is chosen.
+    pub facts: Vec<Fact>,
+    pub text: String,
     /// Names and what they do. The first is what Enter does.
     pub deeds: Vec<(String, Deed)>,
 }
@@ -76,9 +155,25 @@ pub struct Answer {
     pub items: Vec<Item>,
     /// A sentence for the user, after something was done.
     pub say: String,
+    /// Pictures whose address begins like this get these lines along with the question, and no others do.
+    pub pictures: Option<(String, Vec<String>)>,
+}
+impl Item {
+    /// All that is known about it in one line, for who cannot see it.
+    pub fn line(&self) -> String {
+        let facts = self.facts.iter().filter(|f| !f.value.is_empty() && f.value != self.tag).map(|f| format!("{}: {}", f.name, f.value));
+        [&self.title, &self.sub, &self.tag].into_iter().filter(|t| !t.is_empty()).cloned().chain(facts.take(6)).collect::<Vec<_>>().join(" | ")
+    }
+    /// Whether there is more to see than a line.
+    pub fn has_more(&self) -> bool {
+        !self.facts.is_empty() || !self.text.is_empty() || !self.picture.is_empty()
+    }
 }
 /// More than this nobody reads.
 const MOST: usize = 2000;
+const FACTS: usize = 24;
+const LONG: usize = 4000;
+const FIELDS: usize = 8;
 
 /// What a script has printed. An error is in its own words.
 pub fn answer(text: &str) -> Result<Answer, String> {
@@ -100,14 +195,66 @@ pub fn answer(text: &str) -> Result<Answer, String> {
             Value::String(s) => vec![s.clone()],
             _ => vec![],
         };
-        let what = of("open").map(Deed::Open).or_else(|| of("copy").map(Deed::Copy)).or_else(|| of("run").map(|r| Deed::Run(r, args()))).or_else(|| of("again").map(Deed::Again))?;
+        let pairs = |v: &Value| -> Vec<(String, String)> {
+            let one = |o: &Value| match o {
+                Value::Array(a) => Some((plain(a.first()?)?, plain(a.get(1).or(a.first())?)?)),
+                o => plain(o).map(|s| (s.clone(), s)),
+            };
+            v.as_array().into_iter().flatten().filter_map(one).collect()
+        };
+        let field = |f: &Value| {
+            let i = Input { key: words(f, "key"), name: words(f, "name"), value: words(f, "value"), options: pairs(&f["options"]), optional: f["optional"] == true };
+            (!i.key.is_empty()).then_some(i)
+        };
+        let again = |w: String| {
+            let form = Form { words: w, sure: words(d, "sure"), fields: d["fields"].as_array().into_iter().flatten().filter_map(field).take(FIELDS).collect() };
+            if form.sure.is_empty() && form.fields.is_empty() {
+                Deed::Again(form.words)
+            } else {
+                Deed::Form(form)
+            }
+        };
+        let what = of("open")
+            .map(Deed::Open)
+            .or_else(|| of("copy").map(Deed::Copy))
+            .or_else(|| of("run").map(|r| Deed::Run(r, args())))
+            .or_else(|| of("page").map(Deed::Page))
+            .or_else(|| of("again").map(again))?;
         Some((words(d, "name"), what))
     };
     let item = |i: &Value| {
-        let i = Item { title: words(i, "title"), sub: words(i, "sub"), glyph: words(i, "glyph"), watch: words(i, "watch"), deeds: i["do"].as_array().into_iter().flatten().filter_map(deed).collect() };
+        let fact = |f: &Value| Fact { name: words(f, "name"), value: words(f, "value"), part: f["part"].as_f64().filter(|p| p.is_finite()).map(|p| p.clamp(0.0, 1.0) as f32) };
+        let i = Item {
+            title: words(i, "title"),
+            sub: words(i, "sub"),
+            glyph: words(i, "glyph"),
+            watch: words(i, "watch"),
+            section: words(i, "section"),
+            own: i.get("own").and_then(|v| v.as_bool()).unwrap_or(false),
+            tag: words(i, "tag"),
+            tone: match i["tone"].as_str() {
+                Some("good") => Tone::Good,
+                Some("bad") => Tone::Bad,
+                Some("wait") => Tone::Wait,
+                Some("accent") => Tone::Accent,
+                _ => Tone::Plain,
+            },
+            picture: words(i, "picture"),
+            facts: i["facts"].as_array().into_iter().flatten().map(fact).take(FACTS).collect(),
+            text: i["text"].as_str().map(|t| t.trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(LONG).collect()).unwrap_or_default(),
+            deeds: i["do"].as_array().into_iter().flatten().filter_map(deed).collect(),
+        };
         (!i.title.is_empty()).then_some(i)
     };
-    Ok(Answer { items: v["items"].as_array().into_iter().flatten().filter_map(item).take(MOST).collect(), say: words(&v, "say") })
+    let pictures = &v["pictures"];
+    let base = words(pictures, "base");
+    // What ends a line would begin another one, and only a whole address says whom the lines are for.
+    let lines = pictures["headers"].as_object().into_iter().flatten().filter_map(|(k, v)| Some(format!("{k}: {}", v.as_str()?))).filter(|l| !l.contains(char::is_control)).collect();
+    let pictures = (base.contains("://") && base.ends_with('/')).then_some((base, lines));
+    Ok(Answer { pictures, items: v["items"].as_array().into_iter().flatten().filter_map(item).take(MOST).collect(), say: words(&v, "say") })
+}
+fn plain(v: &serde_json::Value) -> Option<String> {
+    v.as_str().map(one_line).or_else(|| v.is_number().then(|| v.to_string()))
 }
 fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(400).collect()
@@ -117,10 +264,25 @@ fn first_line(s: &str) -> String {
 }
 
 /// What a script is asked, on its standard input: there nobody else can read the secrets, unlike in the command line.
-pub fn question(query: &str, act: &str, language: &str, settings: &BTreeMap<String, String>) -> String {
-    serde_json::json!({ "query": query, "act": act, "language": language, "settings": settings }).to_string()
+pub fn question(to: &Question, language: &str, settings: &BTreeMap<String, String>) -> String {
+    serde_json::json!({ "query": to.query, "page": to.page, "act": to.act, "form": to.form, "language": language, "settings": settings }).to_string()
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Question {
+    pub query: String,
+    /// The key of a tab, or what a line said its page is called.
+    pub page: String,
+    pub act: String,
+    /// What was filled in.
+    pub form: BTreeMap<String, String>,
 }
 
+/// What `curl` is told to fetch one picture, with these lines along with the question.
+pub fn errand(url: &str, lines: &[String]) -> Option<String> {
+    let fine = (url.starts_with("https://") || url.starts_with("http://")) && !url.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\\' | '{' | '}' | '[' | ']'));
+    let quoted = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    fine.then(|| lines.iter().filter(|l| !l.contains(char::is_control)).map(|l| format!("header = \"{}\"\n", quoted(l))).collect::<String>() + &format!("url = \"{url}\"\n"))
+}
 /// `ssh web` belongs to the add-on with the word `ssh`; the rest is for it.
 pub fn meant<'a, 'q>(all: impl IntoIterator<Item = &'a Addon>, typed: &'q str) -> Option<(&'a Addon, &'q str)> {
     let (word, rest) = typed.trim_start().split_once(char::is_whitespace)?;
@@ -184,6 +346,37 @@ mod tests {
         for odd in ["[]", "1", "{\"items\":5}", "{\"items\":[1,null,{\"title\":7,\"do\":{}}]}"] {
             assert!(answer(odd).is_ok(), "{odd}");
         }
+    }
+    #[test]
+    fn a_script_may_say_more() {
+        let a = answer(r#"{"items":[{"title":"web","section":"Running","tag":"ok","tone":"good","text":"a\nb","facts":[{"name":"CPU","value":"4 %","part":1.5},{}],
+            "do":[{"name":"In","page":"snap 1"},{"name":"Stop","again":"stop 1","sure":"Really?"},{"name":"New","again":"new","fields":[{"key":"a","name":"A","options":["x",["y","Why"],3]},{"name":"no key"},{"key":"b","optional":true}]}]}],
+            "pictures":{"base":"https://a/","headers":{"Authorization":"Token x","Bad":"a\nurl = b"}}}"#)
+        .unwrap();
+        let i = &a.items[0];
+        assert_eq!((i.section.as_str(), i.tone, i.text.as_str(), i.facts.len(), i.facts[0].part, i.has_more()), ("Running", Tone::Good, "a\nb", 2, Some(1.0), true));
+        assert_eq!(i.line(), "web | ok | CPU: 4 %");
+        assert_eq!(i.deeds[0].1, Deed::Page("snap 1".into()));
+        assert!(matches!(&i.deeds[1].1, Deed::Form(f) if f.sure == "Really?" && f.fields.is_empty()));
+        let Deed::Form(f) = &i.deeds[2].1 else { panic!() };
+        assert_eq!(f.fields[0].options, [("x", "x"), ("y", "Why"), ("3", "3")].map(|(a, b)| (a.to_string(), b.to_string())));
+        assert_eq!((f.fields.len(), f.missing(|_| String::new()), f.missing(|_| "1".into())), (2, Some(0), None));
+        let none = Form { fields: vec![Input { options: vec![(String::new(), "-".into())], ..f.fields[0].clone() }], ..f.clone() };
+        assert_eq!(none.missing(|_| String::new()), None);
+        assert_eq!(a.pictures, Some(("https://a/".into(), vec!["Authorization: Token x".into()])));
+        assert_eq!(answer(r#"{"pictures":{"base":"https://a","headers":{}}}"#).unwrap().pictures, None, "https://a.evil would begin like that too");
+    }
+    #[test]
+    fn pictures_are_asked_for() {
+        let lines = ["Authorization: MediaBrowser Token=\"a\"".to_string(), "X: a\nurl = b".into()];
+        assert_eq!(errand("https://a/b?c=1", &lines).unwrap(), "header = \"Authorization: MediaBrowser Token=\\\"a\\\"\"\nurl = \"https://a/b?c=1\"\n");
+        assert!(["file:///c:/x", "https://a/\"\nx", "https://a/{1,2}"].iter().all(|u| errand(u, &[]).is_none()));
+    }
+    #[test]
+    fn tabs_have_their_own_ways() {
+        let m = Manifest::parse("name='a'\nword='a'\n[[tabs]]\nname='All'\n[[tabs]]\nkey='x'\nname='X'\nwhole=true").unwrap();
+        assert_eq!((m.is_whole(""), m.is_whole("x"), m.is_whole("opened 1")), (false, true, true));
+        assert!(Manifest::parse("name='a'\nword='a'\n[[tabs]]\nname='A'\n[[tabs]]\nname='B'").is_err());
     }
     #[test]
     fn the_word_comes_first() {

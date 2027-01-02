@@ -1,4 +1,5 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
+pub mod addon;
 pub mod bar;
 pub mod clips;
 pub mod home;
@@ -165,7 +166,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Clips => ("clips".into(), format!("{:?}", st.sort)),
         What::Programs => ("programs".into(), format!("{:?}", (st.programs.shelf, st.programs.only))),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (if start::as_list(st) { "start".into() } else { format!("start{}", st.draft(Field::Search).is_empty()) }, String::new()),
+        What::Start => (if start::as_list(st) { "start".into() } else { format!("start{}", st.draft(Field::Search).is_empty()) }, start::list_key(st)),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}{:?}", st.addon_open.as_ref().filter(|_| *p == Page::Addons))),
         w => (format!("{w:?}"), String::new()),

@@ -114,6 +114,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.push(None);
             }
             v.extend(h.more.iter().map(|(glyph, label, act)| Some(Item { glyph: *glyph, label: label.clone(), act: act.clone(), bad: *glyph == g::DELETE })));
+            if h.item.is_some() {
+                v.extend([None, i(g::REFRESH, &format!("{}  (Ctrl+R)", tr("Refresh")), Act::AddonFresh)]);
+            }
             if !h.key.is_empty() {
                 v.extend([None, shortcut(st, &h.key)]);
             }

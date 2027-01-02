@@ -152,6 +152,8 @@ pub struct Services {
     pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
     pub loader: Loader,
+    /// Those from the network may take their time without keeping the others waiting.
+    pub far: Loader,
 }
 impl Services {
     pub fn notes(&self, c: notify::Cmd) {
@@ -315,6 +317,7 @@ impl App {
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
             loader: Loader::new(&link),
+            far: Loader::new(&link),
         };
         let mut a = App {
             gfx,
@@ -540,7 +543,7 @@ impl App {
             // Remember that it is on its way, or it would be asked for with every repaint.
             if self.st.icons.borrow_mut().insert(k.clone(), None).is_none() {
                 let window = self.st.tasks.iter().find(|t| t.id == k).and_then(|t| t.windows.first().copied());
-                self.to.loader.load(k, window);
+                if k.starts_with(crate::icons::NET) { &self.to.far } else { &self.to.loader }.load(k, window);
             }
         }
         self.check_focus();
@@ -2503,6 +2506,7 @@ impl App {
         self.sources_changed(&was);
         if was.addons != now.addons {
             self.st.asked = Asked { turn: self.st.asked.turn + 1, ..Asked::default() };
+            self.st.heard.clear();
         }
         if was.search.learn && !now.search.learn {
             self.st.habits = Default::default();

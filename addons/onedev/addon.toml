@@ -3,6 +3,29 @@ word = "onedev"
 glyph = "code"
 about = "Projects, issues, pull requests and builds"
 
+[[tabs]]
+name = "Everything"
+
+[[tabs]]
+key = "issues"
+name = "Issues"
+glyph = "todo"
+
+[[tabs]]
+key = "pulls"
+name = "Pull requests"
+glyph = "code"
+
+[[tabs]]
+key = "builds"
+name = "Builds"
+glyph = "bolt"
+
+[[tabs]]
+key = "projects"
+name = "Projects"
+glyph = "folder"
+
 [[settings]]
 key = "server"
 name = "Address"

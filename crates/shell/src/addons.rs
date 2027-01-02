@@ -4,7 +4,7 @@ use crate::jobs::{Link, Msg};
 use crate::state::*;
 use crate::ui::g;
 use crate::views::topic;
-use smooth_core::addons::{self, Addon, Answer, Manifest};
+use smooth_core::addons::{self, Addon, Answer, Manifest, Question};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::{language_code, text, tr};
 use smooth_platform::{secret, util};
@@ -13,6 +13,7 @@ use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -86,6 +87,15 @@ pub fn meant<'a>(st: &'a State, typed: &'a str) -> Option<(&'a Addon, &'a str)> 
     addons::meant(on(st), typed)
 }
 
+/// Whose pictures need which lines to be asked for, and where.
+static PICTURES: Mutex<Option<(String, String, Vec<String>)>> = Mutex::new(None);
+
+/// A picture an add-on has the address of. Slow.
+pub fn picture(id: &str, url: &str) -> Option<Vec<u8>> {
+    let lines = PICTURES.lock().unwrap().clone().filter(|(a, base, _)| a == id && url.starts_with(base.as_str())).map(|p| p.2).unwrap_or_default();
+    let errand = addons::errand(url, &lines)?;
+    Some(crate::talk::fetch(&["-f", "-m", "12", "--max-filesize", "8000000"], &errand)).filter(|b| !b.is_empty())
+}
 /// The search that is running, so that the next one can end it.
 static RUNNING: Mutex<Option<Arc<Mutex<Child>>>> = Mutex::new(None);
 
@@ -157,10 +167,10 @@ pub fn values(st: &State, a: &Addon) -> BTreeMap<String, String> {
     a.is.settings.iter().filter_map(|s| Some((s.key.clone(), st.cfg.addons.values.get(&key(&a.id, &s.key))?.clone()))).collect()
 }
 /// Waits for its answer.
-pub fn answer_of(a: &Addon, values: BTreeMap<String, String>, query: &str, act: &str, replaces: bool) -> Result<Answer, String> {
+pub fn answer_of(a: &Addon, values: BTreeMap<String, String>, to: &Question, replaces: bool) -> Result<Answer, String> {
     let hidden = |k: &str| a.is.settings.iter().any(|s| s.key == *k && s.secret);
     let values = values.into_iter().filter_map(|(k, v)| if hidden(&k) { secret::show(&v).map(|v| (k, v)) } else { Some((k, v)) }).collect();
-    run(a, &addons::question(query, act, language_code(), &values), replaces)
+    run(a, &addons::question(to, language_code(), &values), replaces)
 }
 
 impl App {
@@ -168,33 +178,40 @@ impl App {
     pub fn ask_addon(&mut self) {
         let typed = self.st.draft(Field::Search).to_string();
         let Some((a, rest)) = meant(&self.st, &typed).map(|(a, r)| (a.clone(), r.to_string())) else { return };
-        let query = if a.is.whole { String::new() } else { rest };
-        let s = &mut self.st.asked;
-        if s.id == a.id && s.fresh && s.query == query {
+        if self.st.asked.id != a.id {
+            self.st.asked = Asked { turn: self.st.asked.turn, ..Asked::default() };
+        }
+        let page = self.st.asked.page_of(&a);
+        let query = if a.is.is_whole(&page) { String::new() } else { rest };
+        let s = &self.st.asked;
+        if s.id == a.id && s.fresh && s.query == query && s.page == page {
             return;
         }
-        if s.id != a.id {
-            *s = Asked { turn: s.turn, ..Asked::default() };
+        if s.id != a.id || s.page != page || s.got.is_none() {
+            self.remembered(&a, &page, &query);
         }
+        let s = &mut self.st.asked;
         s.turn += 1;
-        (s.id, s.query, s.fresh, s.busy) = (a.id.clone(), query.clone(), true, true);
+        (s.id, s.page, s.query, s.fresh, s.busy) = (a.id.clone(), page.clone(), query.clone(), true, true);
         let turn = s.turn;
+        self.refresh_search();
         self.dirty |= topic::SEARCH;
-        self.send_addon(a, query, String::new(), true, move |r| Msg::Addon(Some(turn), r));
+        self.send_addon(a, Question { query, page, ..Question::default() }, true, move |r| Msg::Addon(Some(turn), r));
     }
-    fn send_addon(&mut self, a: Addon, query: String, act: String, replaces: bool, then: impl FnOnce(Result<Answer, String>) -> Msg + Send + 'static) {
+    fn send_addon(&mut self, a: Addon, to: Question, replaces: bool, then: impl FnOnce(Result<Answer, String>) -> Msg + Send + 'static) {
         let values = values(&self.st, &a);
         let link = self.link.clone();
         util::thread("add-on", move || {
-            link.send(then(answer_of(&a, values, &query, &act, replaces)));
+            link.send(then(answer_of(&a, values, &to, replaces)));
         });
     }
     /// Something of an add-on was chosen that its script does itself.
-    pub fn addon_again(&mut self, id: &str, words: String) {
+    pub fn addon_does(&mut self, id: &str, to: Question) {
         let a = on(&self.st).find(|a| a.id == id).cloned();
         if let Some(a) = a {
-            self.close(true);
-            self.send_addon(a, String::new(), words, false, |r| Msg::Addon(None, r));
+            self.st.asked.note = Some(None);
+            self.dirty |= topic::SEARCH;
+            self.send_addon(a, to, false, |r| Msg::Addon(None, r));
         }
     }
     /// Ask it for nothing in particular, only to see whether it answers.
@@ -203,23 +220,32 @@ impl App {
         self.st.checked = Some((id.into(), None));
         self.dirty |= topic::VIEW;
         let id = id.to_string();
-        self.send_addon(a, String::new(), String::new(), false, |r| Msg::AddonChecked(id, r.map(|a| a.items.len())));
+        let first = Question { page: a.is.tabs.first().map_or(String::new(), |t| t.key.clone()), ..Question::default() };
+        self.send_addon(a, first, false, |r| Msg::AddonChecked(id, r.map(|a| a.items.len())));
     }
     pub fn addon_said(&mut self, turn: Option<u64>, r: Result<Answer, String>) {
         let Some(turn) = turn else {
-            return match r {
-                Ok(a) if a.say.is_empty() => {}
-                Ok(a) => self.say(text(&a.say), ""),
-                Err(e) => self.say(tr("That did not work"), text(&e)),
-            };
+            return self.addon_did(r.map(|a| text(&a.say).to_string()).map_err(|e| text(&e).to_string()));
         };
         let s = &mut self.st.asked;
         // Something else has been asked since then.
         if s.turn != turn {
             return;
         }
-        (s.busy, s.got) = (false, Some(r.map(|a| a.items)));
+        if let Ok(a) = &r {
+            *PICTURES.lock().unwrap() = a.pictures.clone().map(|(base, lines)| (s.id.clone(), base, lines));
+        }
+        (s.busy, s.got) = (false, Some(r.map(|a| a.items.into_iter().map(Rc::new).collect())));
+        self.keep_list();
+        // Somebody may have gone to a line already, and it may be somewhere else now.
+        let chosen = self.st.results.get(self.st.selected).filter(|_| self.st.selected > 0).map(|h| (h.title.clone(), h.sub.clone()));
         self.refresh_search();
+        if let Some((title, sub)) = chosen {
+            let same = |exact: bool| self.st.results.iter().position(|h| h.title == title && (!exact || h.sub == sub));
+            if let Some(i) = same(true).or_else(|| same(false)) {
+                self.st.selected = i;
+            }
+        }
         self.dirty |= topic::SEARCH;
     }
     pub fn found_addons(&mut self, own: Vec<Result<Addon, (String, String)>>, shipped: Vec<Addon>) {
@@ -279,6 +305,7 @@ impl App {
     /// Asked when the search opens, so that what has changed since the last time is found.
     pub fn stale_addon(&mut self) {
         self.st.asked.fresh = false;
+        self.st.asked.leave();
         self.cancel(Tick::Addon);
     }
 }
@@ -293,13 +320,57 @@ pub fn demo_hosts() -> Asked {
         title: t.into(),
         sub: s.into(),
         glyph: "server".into(),
-        watch: String::new(),
         deeds: vec![("Connect".into(), Deed::Copy(t.into())), ("Copy the command".into(), Deed::Copy(t.into()))],
+        ..Item::default()
     };
     let all = vec![one("web01", "root@10.0.0.4 · Web server · Production"), one("db01", "postgres@10.0.0.5 · Database · Production"), one("backup", "root@10.0.0.9")];
-    Asked { id: "ssh".into(), fresh: true, got: Some(Ok(all)), ..Asked::default() }
+    Asked { id: "ssh".into(), fresh: true, got: Some(Ok(all.into_iter().map(Rc::new).collect())), ..Asked::default() }
 }
 
+/// For pictures: a file, named by `SMOOTH_ANSWER`, with an add-on, its page and what its script said.
+pub fn demo_answer(st: &mut State, sheet: bool) -> Option<()> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(std::env::var_os("SMOOTH_ANSWER")?).ok()?).ok()?;
+    st.addons = demo();
+    let a = st.addons.iter().find(|a| v["addon"] == a.id.as_str())?.clone();
+    st.cfg.addons.on = vec![a.id.clone()];
+    let got = addons::answer(&v["answer"].to_string()).map(|a| a.items.into_iter().map(Rc::new).collect());
+    st.asked = Asked { id: a.id.clone(), fresh: true, got: Some(got), tab: v["tab"].as_u64().unwrap_or(0) as usize, ..Asked::default() };
+    st.asked.show_way(v["path"].as_str());
+    let typed = format!("{} {}", a.is.word, v["typed"].as_str().unwrap_or(""));
+    st.field = Some(Field::Search);
+    st.results = crate::search::results(st, &typed);
+    st.drafts.insert(Field::Search, TextBox::new(&typed));
+    st.selected = v["selected"].as_u64().unwrap_or(0) as usize;
+    if sheet {
+        let h = st.results.get(st.selected)?;
+        let acts = std::iter::once(&h.act).chain(h.more.iter().map(|m| &m.2));
+        let n = v["deed"].as_u64().unwrap_or(0) as usize;
+        let (title, verb, form) = acts.filter_map(|a| if let Act::AddonForm(t, v, f) = a { Some((t.clone(), v.clone(), f.clone())) } else { None }).nth(n)?;
+        for (i, f) in form.fields.iter().enumerate() {
+            st.drafts.insert(Field::Form(i as u8), TextBox::new(&f.value));
+        }
+        st.field = (!form.fields.is_empty()).then_some(Field::Form(0));
+        st.asked.sheet = Some(crate::pages::Sheet::new(title, verb, form));
+    }
+    Some(())
+}
+/// What something is usually shown with, by its name.
+pub fn deed_glyph(name: &str) -> Option<char> {
+    Some(match name {
+        "Delete" | "Remove" => g::DELETE,
+        "Restart" | "Refresh" | "Run again" => g::RESTART,
+        "Start now" | "Resume" | "Run" | "Go on" => g::PLAY,
+        "Shut down" | "Off" | "On" => g::POWER,
+        "Stop" | "Stop at once" => g::STOP,
+        "Pause" | "Play or pause" => g::PAUSE,
+        "Next" => g::NEXT,
+        "Previous" => g::PREV,
+        "Console" => g::TERMINAL,
+        "Download" => g::DOWNLOAD,
+        n if n.starts_with("New ") => g::ADD,
+        _ => return None,
+    })
+}
 /// The picture an add-on asks for: one of these words, or the number of a glyph in Segoe Fluent Icons.
 pub fn glyph(name: &str) -> Option<char> {
     Some(match name {
@@ -330,6 +401,39 @@ mod tests {
     fn addon(dir: &str, run: &[&str]) -> Addon {
         Addon { id: "x".into(), dir: dir.into(), is: Manifest { run: run.iter().map(|s| s.to_string()).collect(), ..Default::default() } }
     }
+    /// What others call something is not translated, and neither is what only looks like a word.
+    const NAMES: [&str; 20] = [
+        "In Progress",
+        "Issue",
+        "PullRequest",
+        "Release",
+        "BoxSet",
+        "Episode",
+        "Completed",
+        "Transcode",
+        "Desktop",
+        "MyDocuments",
+        "Float",
+        "InterNetwork",
+        "Jellyfin",
+        "Smooth",
+        "RanToCompletion",
+        "Success",
+        "TimeExceeded",
+        "TtlExpired",
+        "Up",
+        "X-RAA-Token",
+    ];
+    /// The words of a script that are shown: they begin with a capital and are not all capitals.
+    fn shown(main: &str) -> Vec<String> {
+        let code = main.lines().filter(|l| !l.trim_start().starts_with('#') && !l.contains("Get-Command") && !l.contains("Get-ItemProperty"));
+        // PowerShell writes an apostrophe within a text as two of them.
+        let words = code.flat_map(|l| l.split('\'').skip(1).step_by(2));
+        words
+            .filter(|t| t.starts_with(|c: char| c.is_ascii_uppercase()) && t.chars().any(|c| c.is_ascii_lowercase()) && !t.contains(['=', '/', '$', '{']) && !NAMES.contains(t))
+            .map(str::to_string)
+            .collect()
+    }
     #[test]
     fn the_shipped_ones_say_what_they_are() {
         for (id, about, main) in SHIPPED {
@@ -340,13 +444,8 @@ mod tests {
             for t in names.chain(["Settings are missing", "The certificate has another fingerprint", "Issues", "Builds", "Releases", "Pull requests"]) {
                 assert!(smooth_core::i18n::known(t), "{id}: {t}");
             }
-            // A line with an item has other words in it as well, but those are single ones.
-            let deeds = main.lines().filter(|l| ["-It ", "(Again ", "Say ", "In-Terminal '"].iter().any(|w| l.contains(w))).flat_map(|l| {
-                let item = l.contains("Item ");
-                l.split('\'').skip(1).step_by(2).filter(move |t| t.starts_with(|c: char| c.is_uppercase()) && (t.contains(' ') || !item))
-            });
-            for deed in deeds {
-                assert!(smooth_core::i18n::known(deed), "{id}: {deed}");
+            for w in m.tabs.iter().map(|t| t.name.clone()).chain(shown(main)) {
+                assert!(smooth_core::i18n::known(&w), "{id}: {w}");
             }
         }
         assert!(RUN.is_ascii(), "PowerShell 5.1 would misread it");

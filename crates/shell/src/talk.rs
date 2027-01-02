@@ -113,14 +113,16 @@ impl Look {
             return (tr("Calendar").into(), a.clone());
         }
         let Some((a, values)) = self.addons.iter().find(|(a, _)| talk::tool_name(&a.id) == name) else { return (String::new(), "There is no such tool.".into()) };
-        let asked = if a.is.whole { "" } else { words };
-        let text = match crate::addons::answer_of(a, values.clone(), asked, "", false) {
+        let page = a.is.tabs.first().map_or(String::new(), |t| t.key.clone());
+        let whole = a.is.is_whole(&page);
+        let asked = if whole { "" } else { words };
+        let text = match crate::addons::answer_of(a, values.clone(), &smooth_core::addons::Question { query: asked.into(), page, ..Default::default() }, false) {
             Err(e) => format!("It did not work: {e}"),
             Ok(r) => {
                 let fits = |t: &str| smooth_core::search::score(words, t).is_some();
-                let mut v: Vec<String> = r.items.iter().map(|i| format!("{} | {}", i.title, i.sub)).collect();
+                let mut v: Vec<String> = r.items.iter().map(|i| i.line()).collect();
                 // Words that are nowhere were the wrong ones. Then it gets to see what there is.
-                if a.is.whole && v.iter().any(|t| fits(t)) {
+                if whole && v.iter().any(|t| fits(t)) {
                     v.retain(|t| fits(t));
                 }
                 let more = v.len().saturating_sub(LINES);
@@ -228,12 +230,15 @@ fn curl(more: &[&str]) -> Command {
 }
 /// What came back; nothing if nothing did.
 pub fn run_curl(more: &[&str], errand: &str) -> String {
-    let run = || -> std::io::Result<String> {
+    String::from_utf8_lossy(&fetch(more, errand)).into_owned()
+}
+pub fn fetch(more: &[&str], errand: &str) -> Vec<u8> {
+    let run = || -> std::io::Result<Vec<u8>> {
         let mut c = curl(more).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
         if let Some(mut i) = c.stdin.take() {
             i.write_all(errand.as_bytes())?;
         }
-        Ok(String::from_utf8_lossy(&c.wait_with_output()?.stdout).into_owned())
+        Ok(c.wait_with_output()?.stdout)
     };
     run().unwrap_or_default()
 }

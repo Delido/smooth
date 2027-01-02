@@ -11,6 +11,7 @@ mod install;
 mod jobs;
 mod layout;
 mod overlay;
+mod pages;
 mod pick;
 mod programs;
 mod render;

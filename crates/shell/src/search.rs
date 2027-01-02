@@ -38,7 +38,7 @@ const PAGES: &[(&str, &str, char)] = &[
 ];
 
 fn hit(title: &str, sub: &str, icon: IconRef, kind: &str, act: Act, score: i32) -> Hit {
-    Hit { title: title.into(), sub: sub.into(), icon, act, verb: tr("Open").into(), kind: kind.into(), more: vec![], score, key: String::new(), group: "" }
+    Hit { title: title.into(), sub: sub.into(), icon, act, verb: tr("Open").into(), kind: kind.into(), more: vec![], score, key: String::new(), group: String::new(), item: None }
 }
 fn owned(more: Vec<(char, &'static str, Act)>) -> Vec<(char, String, Act)> {
     more.into_iter().map(|(g, l, a)| (g, l.into(), a)).collect()
@@ -218,7 +218,12 @@ fn clip_hit(i: &smooth_core::stash::StashItem, score: i32) -> Hit {
 fn known(st: &State) -> impl Iterator<Item = (String, Hit)> + '_ {
     let words = words(st).into_iter();
     let commands = commands(st).into_iter().map(|(n, h)| (n.to_string(), h));
-    words.chain(layouts(st).map(|h| (h.title.clone(), h))).chain(commands).chain(PAGES.iter().map(|p| (p.0.to_string(), page_hit(p)))).filter(|(_, h)| !h.key.is_empty())
+    words
+        .chain(lists(st).into_iter().map(|h| (h.title.clone(), h)))
+        .chain(layouts(st).map(|h| (h.title.clone(), h)))
+        .chain(commands)
+        .chain(PAGES.iter().map(|p| (p.0.to_string(), page_hit(p))))
+        .filter(|(_, h)| !h.key.is_empty())
 }
 /// What a shortcut stands for.
 pub fn by_key(st: &State, key: &str) -> Option<Hit> {
@@ -248,7 +253,7 @@ fn layouts(st: &State) -> impl Iterator<Item = Hit> + '_ {
 }
 /// What the list shows before anything is typed.
 fn home(st: &State) -> Vec<Hit> {
-    let under = |group: &'static str, v: Vec<Hit>| v.into_iter().map(move |h| Hit { group, ..h });
+    let under = |group: &'static str, v: Vec<Hit>| v.into_iter().map(move |h| Hit { group: group.into(), ..h });
     let pinned = crate::views::start::pinned(st);
     let commands: Vec<Hit> = words(st).into_iter().map(|w| w.1).chain(layouts(st)).chain(commands(st).into_iter().map(|c| c.1)).collect();
     // The parts of the screen are many, and typed rather than looked for.
@@ -300,9 +305,25 @@ fn talk(st: &State, typed: &str) -> Vec<Hit> {
     let glyphs = [g::EDIT, g::CHECK, g::GLOBE, g::TEXT, g::FILE, g::INFO];
     glyphs.into_iter().enumerate().map(|(i, glyph)| say(talk::task_name(i), glyph, tr("Ask"), Say::Task(i))).collect()
 }
+/// The lists of add-ons: too many to be shown before anything is typed.
+fn lists(st: &State) -> Vec<Hit> {
+    let of = |a: &smooth_core::addons::Addon| {
+        let (id, name, glyph) = (a.id.clone(), a.is.name.clone(), a.is.glyph.clone());
+        let one = move |(i, t): (usize, &smooth_core::addons::Tab)| {
+            let icon = IconRef::Glyph(addons::glyph(&t.glyph).or_else(|| addons::glyph(&glyph)).unwrap_or(g::PUZZLE));
+            let mut h = hit(&format!("{name}: {}", text(&t.name)), "", icon, tr("Add-on"), Act::AddonTab(id.clone(), i), 0);
+            h.key = format!("addon:{id}/{}", t.key);
+            h
+        };
+        a.is.tabs.iter().enumerate().skip(1).map(one).collect::<Vec<_>>()
+    };
+    addons::on(st).flat_map(of).collect()
+}
 /// What an add-on has said, or what was last heard of it.
 fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
     use smooth_core::addons::Deed;
+    let page = st.asked.page_of(a);
+    let whole = a.is.is_whole(&page);
     let picture = |name: &str| IconRef::Glyph(addons::glyph(name).or_else(|| addons::glyph(&a.is.glyph)).unwrap_or(g::PUZZLE));
     let items = match &st.asked.got {
         Some(r) if st.asked.id == a.id => r,
@@ -318,28 +339,36 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
     };
     let mut v = vec![];
     for i in items {
-        let score = if a.is.whole && !rest.is_empty() {
+        let score = if whole && !rest.is_empty() {
             // What stands below the name counts as well, but less.
             let Some(s) = search::score(rest, &i.title).or_else(|| search::score(rest, &format!("{} {}", i.title, i.sub)).map(|s| s / 4)) else { continue };
             s
         } else {
             0
         };
+        let title = if i.own { text(&i.title) } else { &i.title };
         let mut deeds = i.deeds.iter().map(|(name, d)| {
             let (glyph, usual, act) = match d {
                 Deed::Open(u) => (if u.contains("://") { g::GLOBE } else { g::FOLDER }, tr("Open"), Act::Url(u.clone())),
                 Deed::Copy(t) => (g::COPY, tr("Copy"), Act::Copy(t.clone())),
                 Deed::Run(p, args) => (g::TERMINAL, tr("Open"), Act::Run(p.clone(), args.clone())),
                 Deed::Again(w) => (g::BOLT, tr("Open"), Act::Again(a.id.clone(), w.clone())),
+                Deed::Page(p) => (g::RIGHT, tr("Open"), Act::AddonGo(p.clone(), title.to_string())),
+                Deed::Form(f) => (if f.sure.is_empty() { g::EDIT } else { g::STOP }, tr("Open"), Act::AddonForm(title.to_string(), name.clone(), std::rc::Rc::new(f.clone()))),
             };
-            (glyph, if name.is_empty() { usual.to_string() } else { text(name).to_string() }, act)
+            (addons::deed_glyph(name).unwrap_or(glyph), if name.is_empty() { usual.to_string() } else { text(name).to_string() }, act)
         });
         let first = deeds.next();
-        let mut h = hit(&i.title, &i.sub, picture(&i.glyph), "", Act::None, score);
+        let mut h = hit(title, &i.sub, picture(&i.glyph), "", Act::None, score);
         if let Some((_, verb, act)) = first {
             (h.verb, h.act) = (verb, act);
         }
         h.more = deeds.collect();
+        // In the order of how well they fit, headings would only come again and again.
+        if rest.is_empty() || !whole {
+            h.group = text(&i.section).into();
+        }
+        h.item = Some(i.clone());
         if a.id == crate::things::ADDON && smooth_core::things::is_id(&i.watch) {
             let t = st.cfg.things.iter().find(|t| t.id == i.watch);
             let (show, tell) = (t.is_some_and(|t| t.show), t.is_some_and(|t| t.tell));
@@ -348,7 +377,7 @@ fn said(st: &State, a: &smooth_core::addons::Addon, rest: &str) -> Vec<Hit> {
         }
         v.push(h);
     }
-    if a.is.whole {
+    if whole {
         v.sort_by_key(|h| -h.score);
     }
     v
@@ -427,6 +456,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         // The word itself means nothing else.
         let s = if word == low { Some(1100) } else { search::score(q, &h.title).max(search::score(q, &word)) };
         add(h, s, 10);
+    }
+    for h in lists(st) {
+        // "Lights" finds it as well as the name of the add-on does.
+        let s = search::score(q, &h.title).max(h.title.split_once(": ").and_then(|t| search::score(q, t.1)));
+        add(h, s, 25);
     }
     for (name, h) in commands(st) {
         let s = search::score(q, &h.title).max(search::score(q, name));
@@ -542,7 +576,7 @@ mod tests {
         assert_eq!(results(&st, "not")[0].title, "Notepad");
         assert_eq!(results(&st, "notion")[0].title, "Notion");
         // It has a place of its own, too, unless it is pinned anyway.
-        let groups = |st: &State| results(st, "").iter().filter(|h| h.title == "Notepad").map(|h| h.group).collect::<Vec<_>>();
+        let groups = |st: &State| results(st, "").iter().filter(|h| h.title == "Notepad").map(|h| h.group.clone()).collect::<Vec<_>>();
         assert_eq!(groups(&st), ["Often used", "All apps"]);
         st.cfg.bar.start_pins = Some(vec!["notepad".into()]);
         assert_eq!(groups(&st), ["Pinned", "All apps"]);
@@ -599,7 +633,7 @@ mod tests {
             deeds: vec![("Connect".into(), Deed::Run("wt.exe".into(), vec!["ssh".into(), t.into()])), (String::new(), Deed::Copy(t.into()))],
             ..Default::default()
         };
-        st.asked = Asked { id: "ssh".into(), got: Some(Ok(vec![item("web01", "prod"), item("db01", "prod web"), item("mail", "")])), ..Default::default() };
+        st.asked = Asked { id: "ssh".into(), got: Some(Ok([item("web01", "prod"), item("db01", "prod web"), item("mail", "")].map(std::rc::Rc::new).into())), ..Default::default() };
         let titles = |q: &str| results(&st, q).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
         assert_eq!(titles("ssh "), ["web01", "db01", "mail"]);
         assert_eq!(titles("SSH web"), ["web01", "db01"]);

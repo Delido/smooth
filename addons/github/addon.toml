@@ -3,6 +3,30 @@ word = "gh"
 glyph = "code"
 about = "Your repositories, pull requests and issues"
 
+[[tabs]]
+name = "Overview"
+
+[[tabs]]
+key = "pulls"
+name = "Pull requests"
+glyph = "code"
+
+[[tabs]]
+key = "issues"
+name = "Issues"
+glyph = "todo"
+
+[[tabs]]
+key = "repos"
+name = "Repositories"
+glyph = "folder"
+
+[[tabs]]
+key = "news"
+name = "Notifications"
+glyph = "EA8F"
+whole = true
+
 [[settings]]
 key = "token"
 name = "Access token"
