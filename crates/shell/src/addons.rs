@@ -337,7 +337,7 @@ mod tests {
             assert!(glyph(&m.glyph).is_some() && main.contains("Item "), "{id}");
             // Everything that is shown is known in every language, unless it is a name.
             let names = m.settings.iter().map(|s| s.name.as_str()).chain([m.about.as_str()]);
-            for t in names.chain(["Settings are missing", "Issues", "Builds", "Releases", "Pull requests"]) {
+            for t in names.chain(["Settings are missing", "The certificate has another fingerprint", "Issues", "Builds", "Releases", "Pull requests"]) {
                 assert!(smooth_core::i18n::known(t), "{id}: {t}");
             }
             // A line with an item has other words in it as well, but those are single ones.

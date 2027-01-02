@@ -26,18 +26,21 @@ function Say([string]$Text) { $script:said = $Text }
 # Asks a web service and returns what its JSON says. -Fingerprint (SHA-256) is for one with a certificate of its own making:
 # then that certificate is taken, and no other.
 function Fetch([string]$Url, [hashtable]$Headers = @{}, [string]$Method = 'GET', [string]$Body = '', [string]$Fingerprint = '') {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    # Whatever Windows thinks right: some servers speak nothing older than TLS 1.3.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::SystemDefault
     $r = [Net.HttpWebRequest]::Create($Url)
     $r.Method = $Method
     $r.Timeout = 10000
     $r.Accept = 'application/json'
     $r.UserAgent = 'Smooth'
     $print = ($Fingerprint -replace '[^0-9A-Fa-f]').ToUpper()
+    $seen = @{ other = $false }
     if ($print) {
         $r.ServerCertificateValidationCallback = {
             param($from, $certificate, $chain, $errors)
             $sha = [Security.Cryptography.SHA256]::Create()
-            [BitConverter]::ToString($sha.ComputeHash($certificate.GetRawCertData())).Replace('-', '') -eq $print
+            $seen.other = [BitConverter]::ToString($sha.ComputeHash($certificate.GetRawCertData())).Replace('-', '') -ne $print
+            -not $seen.other
         }.GetNewClosure()
     }
     foreach ($h in $Headers.Keys) { $r.Headers[$h] = $Headers[$h] }
@@ -49,6 +52,7 @@ function Fetch([string]$Url, [hashtable]$Headers = @{}, [string]$Method = 'GET',
         }
         $a = $r.GetResponse()
     } catch {
+        if ($seen.other) { throw 'The certificate has another fingerprint' }
         # The reason itself, without what PowerShell says around it.
         $e = $_.Exception
         while ($e.InnerException -and $e -isnot [Net.WebException]) { $e = $e.InnerException }

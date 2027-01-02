@@ -834,3 +834,4 @@ Tell me when it changes = Szóljon, ha változik
 No longer tell me when it changes = Ne szóljon többé, ha változik
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = Írd be a keresőbe, hogy „ha”, és egy nevet, nyomj Ctrl+K-t egy eszközön, és válaszd ki, hogy az állapota az óránál legyen-e, és kapj-e üzenetet, ha változik. A Smooth ezután 30 másodpercenként lekérdezi.
 Running = Működik
+The certificate has another fingerprint = A tanúsítvány ujjlenyomata más

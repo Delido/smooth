@@ -836,3 +836,4 @@ Tell me when it changes = 變更時通知我
 No longer tell me when it changes = 變更時不再通知我
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = 在搜尋中輸入「ha」和名稱，在裝置上按 Ctrl+K，選擇是否在時鐘旁顯示其狀態，以及變更時是否通知你。之後 Smooth 每 30 秒查詢一次。
 Running = 執行中
+The certificate has another fingerprint = 憑證的指紋不同

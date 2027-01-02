@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.19.1
+
+### Fixed
+
+- Add-ons reach servers that speak nothing older than TLS 1.3. Until now they said that no secure channel could be created.
+- If a server shows another certificate than the one whose fingerprint you entered, the add-on says so.
+
 ## 0.19.0
 
 ### New

@@ -836,3 +836,4 @@ Tell me when it changes = Avisarme cuando cambie
 No longer tell me when it changes = No avisarme más cuando cambie
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = Escribe «ha» y un nombre en la búsqueda, pulsa Ctrl+K en un dispositivo y elige si su estado aparece junto al reloj y si quieres un aviso cuando cambie. Smooth lo consulta entonces cada 30 segundos.
 Running = En marcha
+The certificate has another fingerprint = El certificado tiene otra huella

@@ -835,3 +835,4 @@ Tell me when it changes = 바뀌면 알리기
 No longer tell me when it changes = 바뀌어도 알리지 않기
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = 검색에 ‘ha’와 이름을 입력하고 기기에서 Ctrl+K를 누르면 상태를 시계 옆에 표시할지, 바뀔 때 알릴지 선택할 수 있습니다. 그러면 Smooth가 30초마다 상태를 확인합니다.
 Running = 작동 중
+The certificate has another fingerprint = 인증서의 지문이 다릅니다

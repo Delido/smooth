@@ -837,3 +837,4 @@ Tell me when it changes = Báo khi thay đổi
 No longer tell me when it changes = Không báo khi thay đổi nữa
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = Gõ “ha” và một tên vào ô tìm kiếm, nhấn Ctrl+K trên một thiết bị rồi chọn có hiện trạng thái cạnh đồng hồ và có báo khi thay đổi hay không. Sau đó Smooth hỏi trạng thái 30 giây một lần.
 Running = Đang chạy
+The certificate has another fingerprint = Chứng chỉ có dấu vân tay khác

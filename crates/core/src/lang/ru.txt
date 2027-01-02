@@ -833,3 +833,4 @@ Tell me when it changes = Сообщать об изменении
 No longer tell me when it changes = Больше не сообщать об изменении
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = Введите в поиске «ha» и название, нажмите Ctrl+K на устройстве и выберите, показывать ли его состояние у часов и сообщать ли об изменении. Smooth будет запрашивать его каждые 30 секунд.
 Running = Работает
+The certificate has another fingerprint = У сертификата другой отпечаток

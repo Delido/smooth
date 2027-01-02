@@ -836,3 +836,4 @@ Tell me when it changes = Değişince haber ver
 No longer tell me when it changes = Değişince artık haber verme
 Type “ha” and a name in the search, press Ctrl+K on a device and choose whether its state stands at the clock, and whether you are told when it changes. Smooth then asks for it every 30 seconds. = Aramaya “ha” ve bir ad yazın, bir cihazda Ctrl+K’ye basın ve durumunun saatin yanında durup durmayacağını ve değişince haber verilip verilmeyeceğini seçin. Smooth bunu 30 saniyede bir sorar.
 Running = Çalışıyor
+The certificate has another fingerprint = Sertifikanın parmak izi farklı
